@@ -4,6 +4,13 @@
 
 MindBloom is a compassionate, stigma-free digital mental health sanctuary crafted for youth and young adults (teens `13–17` and young adults `18+`) across Kenya, Uganda, Tanzania, Rwanda, Ethiopia, and beyond. Designed around gentle check-ins, culturally resonant companions, localized dialects (English, Kiswahili, and Sheng), strict age-cohort community isolation, and private reflective spaces, MindBloom meets young people where they are without judgment or clinical coldness.
 
+## 🔗 Repositories & Live Deployments
+
+- **Frontend Repository:** [minblooom/main-repo](https://github.com/minblooom/main-repo)
+- **Backend Repository:** [minblooom/mainrepo-backend](https://github.com/minblooom/mainrepo-backend)
+- **Live Web App (Vercel):** https://mindbloom-app-two.vercel.app
+- **Live Backend API (Render):** https://mainrepo-backend.onrender.com/api/v1/health
+
 ---
 
 ## 🌟 What MindBloom Does
