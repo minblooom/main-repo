@@ -2,18 +2,6 @@
 // MindBloom Account Creation Screen
 // Wired to AuthService.register() — creates real account then flows to onboarding
 
-// src/screens/auth/SignupScreen.jsx
-// MindBloom Account Creation Screen
-// Wired to AuthService.register() — creates real account then flows to onboarding
-
-// src/screens/auth/SignupScreen.jsx
-// MindBloom Account Creation Screen
-// Wired to AuthService.register() — creates real account then flows to onboarding
-
-// src/screens/auth/SignupScreen.jsx
-// MindBloom Account Creation Screen
-// Wired to AuthService.register() — creates real account then flows to onboarding
-
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -29,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authStyles as s } from './authStyles';
+import { PASSWORD_RULES, validateStrongPassword } from '../../utils/passwordRules';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { onboardingStorage } from '../../services/onboardingStorage';
 import { LegalModal } from '../legal/LegalScreen';
@@ -119,10 +108,9 @@ export const SignupScreen = ({ navigation }) => {
       }
     }
 
-    if (!p) {
-      errs.password = 'Please create a password.';
-    } else if (p.length < 6) {
-      errs.password = 'Password must be at least 6 characters.';
+    const passwordErr = validateStrongPassword(p);
+    if (passwordErr) {
+      errs.password = passwordErr;
     }
 
     if (!cp) {
@@ -344,7 +332,7 @@ export const SignupScreen = ({ navigation }) => {
                         setPassword(text);
                         if (submitted) setErrors(validateForm(undefined, undefined, text, undefined));
                       }}
-                      placeholder="At least 6 characters"
+                      placeholder="8+ chars, upper, lower, number & symbol"
                       placeholderTextColor="#76648E"
                       secureTextEntry={!showPassword}
                       editable={!loading}
@@ -356,6 +344,21 @@ export const SignupScreen = ({ navigation }) => {
                       <Text style={s.showBtnText}>{showPassword ? 'Hide' : 'Show'}</Text>
                     </TouchableOpacity>
                   </View>
+                  {password.length > 0 && (
+                    <View style={{ marginTop: 6, gap: 2 }}>
+                      {PASSWORD_RULES.map((rule) => {
+                        const met = rule.test(password);
+                        return (
+                          <Text
+                            key={rule.id}
+                            style={[s.helperText, { color: met ? '#2D7A4F' : '#8A769E', marginTop: 0 }]}
+                          >
+                            {met ? '✓' : '○'} {rule.label}
+                          </Text>
+                        );
+                      })}
+                    </View>
+                  )}
                   {submitted && errors.password ? (
                     <Text style={s.errorText}>{errors.password}</Text>
                   ) : (
