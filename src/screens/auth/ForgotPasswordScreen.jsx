@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authStyles as s } from './authStyles';
 import { AuthService } from '../../core/api/authService';
+import { PASSWORD_RULES, validateStrongPassword } from '../../utils/passwordRules';
 
 export const ForgotPasswordScreen = ({ navigation }) => {
   const [step, setStep] = useState(1); // 1: contact | 2: otp | 3: new password
@@ -67,8 +68,9 @@ export const ForgotPasswordScreen = ({ navigation }) => {
   };
 
   const handleResetPassword = async () => {
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
+    const passwordErr = validateStrongPassword(newPassword);
+    if (passwordErr) {
+      setError(passwordErr);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -164,7 +166,7 @@ export const ForgotPasswordScreen = ({ navigation }) => {
                 <Text style={s.fieldLabel}>NEW PASSWORD</Text>
                 <TextInput
                   style={s.textInput}
-                  placeholder="At least 6 characters"
+                  placeholder="8+ chars, upper, lower, number & symbol"
                   placeholderTextColor="#76648E"
                   secureTextEntry
                   value={newPassword}
@@ -173,6 +175,21 @@ export const ForgotPasswordScreen = ({ navigation }) => {
                     setError('');
                   }}
                 />
+                {newPassword.length > 0 && (
+                  <View style={{ marginTop: 6, gap: 2 }}>
+                    {PASSWORD_RULES.map((rule) => {
+                      const met = rule.test(newPassword);
+                      return (
+                        <Text
+                          key={rule.id}
+                          style={[s.helperText, { color: met ? '#2D7A4F' : '#8A769E', marginTop: 0 }]}
+                        >
+                          {met ? '✓' : '○'} {rule.label}
+                        </Text>
+                      );
+                    })}
+                  </View>
+                )}
               </View>
               <View style={[s.fieldGroup, { marginTop: 12 }]}>
                 <Text style={s.fieldLabel}>CONFIRM NEW PASSWORD</Text>
