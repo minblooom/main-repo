@@ -152,7 +152,7 @@ export const HomeScreen = ({ navigation, route }) => {
                   onNavigateHome={() => setActiveTab('home')}
                   onNavigateChill={() => setActiveTab('soundscapes')}
                   onNavigateJournal={() => setActiveTab('journal')}
-                  onSignOut={() => navigation.reset({ index: 0, routes: [{ name: 'Splash' }] })}
+                  onSignOut={() => navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] })}
                   isWide={isWide}
                 />
               ) : (

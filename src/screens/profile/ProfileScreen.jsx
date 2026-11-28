@@ -230,7 +230,11 @@ export const ProfileContent = ({
         visible={activeModal === 'step_away'}
         theme={theme}
         onClose={() => setActiveModal(null)}
-        onConfirm={onSignOut}
+        onConfirm={async () => {
+          await AuthService.logout();
+          setActiveModal(null);
+          onSignOut?.();
+        }}
       />
 
       {/* -- Modals ------------------------------------------ */}
@@ -348,7 +352,7 @@ export const ProfileScreen = ({ navigation, route }) => {
   const handleSignOut = () => {
     navigation?.reset?.({
       index: 0,
-      routes: [{ name: 'Splash' }],
+      routes: [{ name: 'Welcome' }],
     });
   };
 
