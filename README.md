@@ -23,7 +23,7 @@ MindBloom is a compassionate, stigma-free digital mental health sanctuary crafte
 
 ### 2. Community Baraza & Dedicated `13–17` Teen Space
 - **Strict Two-Way Cohort Isolation (`circleMatchingService.js`)**: `normalizeAgeBand()`, `isMinorCohort()`, and `canAccessCircle()` enforce strict separation—`13–17` teens only see and enter teen-only circles, and `18+` adults cannot enter teen circles (and vice versa).
-- **`13–17` Teen Sanctuary (`TeenSanctuaryBox` + `CommunityGreeting`)**: Age-locked peer space featuring rotating teen-specific encouragement notes, an interactive companion, and a spotlighted peer circle.
+- **`13–17` Teen Sanctuary (`TeenSanctuaryBox` + `CommunityGreeting`)**: Age-locked peer space featuring rotating teen-specific encouragement notes, an interactive companion, and a spotlighted peer circles.
 - **Interactive "Drop Your Vibe" Table (`BarazaPresenceBar`)**:
   - **For `13–17` Teens**: 16 vibes across 4 emotional zones (*Heavy*, *Lowkey*, *Steady*, *Hype*) with zone filter tabs, a **Roll vibe 🎲** randomizer, a live **Room Mood Meter**, one-tap peer echo boosts, and **direct deep links into Chill Space** (`Audio Sanctuary`, `Vibes`, or `Stories & Essays`) matched to the teen's selected vibe.
   - **For `18+` Adults**: Classic Baraza lantern table (*Light a lantern*, *Pour chai*, *Leave a flower*, *Hold space*).
