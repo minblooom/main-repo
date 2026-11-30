@@ -364,3 +364,5 @@ export const ChillScreen = ({ navigation, route }) => {
     </SafeAreaView>
   );
 };
+
+// Chill & Soundscapes - synced with MindBloom main
