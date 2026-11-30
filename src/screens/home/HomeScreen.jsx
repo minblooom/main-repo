@@ -3,7 +3,6 @@
 // Responsive: Desktop sidebar on wide screens, bottom navigation bar on mobile
 // Fully integrated with dynamic app-wide themes & dark mode.
 
-// src/screens/home/HomeScreen.jsx
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -15,11 +14,13 @@ import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { onboardingStorage } from '../../services/onboardingStorage';
 import { AuthService } from '../../core/api/authService';
 import { useTheme } from '../../theme/ThemeContext';
-import { CommunityContent } from '../../screens/community/CommunityContent';
+import { ChillContent } from '../chill-space/ChillScreen';
 
+// Modular Navigation Components
 import { SidebarNav } from '../../components/navigation/SidebarNav';
 import { BottomNavBar } from '../../components/navigation/BottomNavBar';
 
+// Modular Home Screen Sections
 import { HomeHeader } from './components/HomeHeader';
 import { GreetingSection } from './components/GreetingSection';
 import { MoodCheckIn } from './components/MoodCheckIn';
@@ -28,6 +29,7 @@ import { MomentsSection } from './components/MomentsSection';
 import { JournalContent } from '../journal/JournalScreen';
 import { ProfileContent } from '../profile/ProfileScreen';
 import { ArcadeContent } from '../arcade/ArcadeScreen';
+import { AuroraContent } from '../ai/AuroraScreen';
 import { MoodAnalyticsModal } from '../profile/components/modals/MoodAnalyticsModal';
 import { styles } from './styles/HomeScreen.styles';
 
@@ -54,11 +56,20 @@ export const HomeScreen = ({ navigation, route }) => {
           setUserName(name);
         }
         if (saved) {
-          if (saved.focusAreas && saved.focusAreas.length > 0 && !route?.params?.focusAreas) {
-            setUserFocusAreas(saved.focusAreas);
+          if (saved.companion && !route?.params?.companion) {
+            setCompanionId(saved.companion);
           }
         }
-      } catch { }
+        if (!route?.params?.focusAreas) {
+          if (Array.isArray(saved?.focusAreas)) {
+            setUserFocusAreas(saved.focusAreas);
+          } else if (Array.isArray(storedUser?.primaryStruggles)) {
+            setUserFocusAreas(storedUser.primaryStruggles);
+          }
+        }
+      } catch (error) {
+        console.warn('Failed loading saved home preferences:', error);
+      }
     })();
   }, [route?.params]);
 
@@ -71,19 +82,12 @@ export const HomeScreen = ({ navigation, route }) => {
       Alert.alert('Tulia Breath', 'A 2-minute reset. Inhale gently, exhale slowly.');
     } else if (routeId === 'arcade' || routeId === 'acacia') {
       setActiveTab('arcade');
-    } else if (routeId === 'soundscapes') {
-      Alert.alert(
-        'Chill & Soundscapes',
-        'Immersive calming audio: Savanna twilight breeze, gentle mountain rain, and soothing guitar chords to help you unwind.'
-      );
+    } else if (routeId === 'soundscapes' || routeId === 'chill') {
+      setActiveTab('soundscapes');
     } else if (routeId === 'aurora') {
-      Alert.alert('Aurora AI Companion', 'Aurora and your companion are ready to listen. Start anywhere.');
-    } else if (routeId === 'baraza') {
-      setActiveTab('baraza');
+      setActiveTab('aurora');
     } else if (routeId === 'baraza' || routeId === 'community') {
       navigation.navigate('Community');
-    } else if (routeId === 'acacia') {
-      Alert.alert('The Acacia Worry Tree', 'Place a worry onto a leaf and watch it drift away.');
     } else if (routeId === 'sanctuary') {
       setActiveTab('sanctuary');
     }
@@ -92,6 +96,7 @@ export const HomeScreen = ({ navigation, route }) => {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
       <View style={[styles.rootContainer, { backgroundColor: theme.bg }]}>
+        {/* Desktop Sidebar Navigation */}
         {isWide && (
           <SidebarNav
             activeRoute={activeTab}
@@ -100,12 +105,21 @@ export const HomeScreen = ({ navigation, route }) => {
           />
         )}
 
+        {/* Main Content Area */}
         <View style={[styles.mainContent, { backgroundColor: theme.bg }]}>
           {activeTab === 'arcade' ? (
             <ArcadeContent
               companionId={companionId}
               userName={userName}
               onNavigateHome={() => setActiveTab('home')}
+              isWide={isWide}
+            />
+          ) : activeTab === 'aurora' ? (
+            <AuroraContent
+              companionId={companionId}
+              userName={userName}
+              onNavigateHome={() => setActiveTab('home')}
+              onNavigateSoundscapes={() => setActiveTab('soundscapes')}
               isWide={isWide}
             />
           ) : (
@@ -125,40 +139,46 @@ export const HomeScreen = ({ navigation, route }) => {
                   onNavigateSanctuary={() => handleNavigate('sanctuary')}
                   isWide={isWide}
                 />
+              ) : activeTab === 'soundscapes' ? (
+                <ChillContent onNavigateHome={() => setActiveTab('home')} />
               ) : activeTab === 'sanctuary' ? (
                 <ProfileContent
                   companionId={companionId}
                   userFocusAreas={userFocusAreas}
+                  onProfileUpdated={(updatedProfile) => {
+                    setUserFocusAreas(updatedProfile.focusAreas);
+                    setUserName(updatedProfile.nickname || '');
+                  }}
                   onNavigateHome={() => setActiveTab('home')}
+                  onNavigateChill={() => setActiveTab('soundscapes')}
                   onNavigateJournal={() => setActiveTab('journal')}
-                  onSignOut={() => navigation.reset({ index: 0, routes: [{ name: 'Splash' }] })}
+                  onSignOut={() => navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] })}
                   isWide={isWide}
-                />
-              ) : activeTab === 'baraza' ? (
-                <CommunityContent
-                  onOpenProfile={() => handleNavigate('sanctuary')}
-                  onNavigateHome={() => setActiveTab('home')}
                 />
               ) : (
                 <View style={[styles.contentMaxWrapper, isWide && styles.contentMaxWrapperWide]}>
+                  {/* Header with Breadcrumb & Weather */}
                   <HomeHeader
                     companionId={companionId}
                     onProfilePress={() => handleNavigate('sanctuary')}
                   />
 
-                  <GreetingSection userName="soso" />
                   {/* Welcoming Greeting */}
                   <GreetingSection userName={userName || 'friend'} />
 
+                  {/* Gentle Mood Check-in */}
                   <MoodCheckIn onOpenAnalytics={() => setMoodAnalyticsVisible(true)} />
 
+                  {/* Hero Twin Banners: Aurora & Animated Companion Mascot + Podcast of the Day */}
                   <HeroBanners
                     isWide={isWide}
                     companionId={companionId}
+                    userFocusAreas={userFocusAreas}
                     onAuroraPress={() => handleNavigate('aurora')}
-                    onBreathPress={() => handleNavigate('breath')}
+                    onPodcastPress={() => handleNavigate('soundscapes')}
                   />
 
+                  {/* "A Moment for You" 3 Activities */}
                   <MomentsSection
                     isWide={isWide}
                     userFocusAreas={userFocusAreas}
@@ -169,6 +189,7 @@ export const HomeScreen = ({ navigation, route }) => {
             </ScrollView>
           )}
 
+          {/* Mobile Bottom Navigation Bar */}
           {!isWide && (
             <BottomNavBar
               activeRoute={activeTab}
@@ -177,6 +198,7 @@ export const HomeScreen = ({ navigation, route }) => {
             />
           )}
 
+          {/* Interactive Mood Analytics Modal */}
           <MoodAnalyticsModal
             visible={moodAnalyticsVisible}
             theme={theme}

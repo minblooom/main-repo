@@ -6,11 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/images/bloomicon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/images/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0F1A15"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -36,7 +31,28 @@
           "color": "#4CAF82"
         }
       ],
-      "expo-asset"
-    ]
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0F1A15"
+        }
+      ],
+      "expo-asset",
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow MindBloom to record voice notes.",
+          "enableBackgroundPlayback": true
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "377ebd25-b92f-4374-8f99-1e9c44ed33a3"
+      }
+    }
   }
 }

@@ -1,16 +1,50 @@
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
-  card: { padding: 18, gap: 16, borderRadius: 22, borderWidth: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  textCol: { flex: 1, gap: 8 },
-  greeting: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
-  bubble: { padding: 12, borderRadius: 16 },
-  line: { fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
-  prompt: { fontSize: 13, fontWeight: '800' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },
-  chipText: { fontSize: 12.5, fontWeight: '700' },
-  support: { alignSelf: 'flex-start' },
-  supportText: { fontSize: 12.5, fontWeight: '800' },
+  card: {
+    flex: 1,
+    borderRadius: 22,
+    padding: 20,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 176,
+  },
+  content: {
+    flex: 1,
+    gap: 10,
+    alignItems: 'flex-start',
+  },
+  tagPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  tagText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 22,
+  },
+  actionBtn: {
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 2,
+  },
+  actionBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  mascotWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

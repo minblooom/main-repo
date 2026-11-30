@@ -29,6 +29,7 @@ import { JournalInspirationCard } from './components/JournalInspirationCard';
 import { JournalEntryModal } from './components/JournalEntryModal';
 import { AllEntriesModal } from './components/AllEntriesModal';
 import { JournalPrivacyModal } from './components/JournalPrivacyModal';
+import { ReleaseToWorldModal } from './components/ReleaseToWorldModal';
 import { LegalModal } from '../legal/LegalScreen';
 import { onboardingStorage } from '../../services/onboardingStorage';
 import { journalStorage } from '../../services/journalStorage';
@@ -94,6 +95,7 @@ export const JournalContent = ({
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [voiceNote, setVoiceNote] = useState(null);
   const [feeling, setFeeling] = useState('lighter');
   const [draftState, setDraftState] = useState('New entry');
 
@@ -107,11 +109,18 @@ export const JournalContent = ({
         }
       } catch (err) {
         console.warn('Failed to load journal entries:', err);
+        Alert.alert(
+          'Private journal unavailable',
+          'MindBloom could not open encrypted journal storage on this device. Your saved entries have not been deleted.',
+        );
       }
     })();
   }, []);
 
   // Modals
+  const [editorMode, setEditorMode] = useState('journal'); // 'journal' | 'vent'
+  const [releaseModalVisible, setReleaseModalVisible] = useState(false);
+  const [releasePreview, setReleasePreview] = useState('');
   const [selectedEntry, setSelectedEntry] = useState(null);
   const [singleModalVisible, setSingleModalVisible] = useState(false);
   const [allEntriesVisible, setAllEntriesVisible] = useState(false);
@@ -136,13 +145,30 @@ export const JournalContent = ({
     setEditingEntryId(null);
     setTitle('');
     setBody('');
+    setVoiceNote(null);
     setFeeling('lighter');
     setDraftState('Blank reflection');
   };
 
-  const handleSaveEntry = () => {
-    if (!title.trim() && !body.trim()) {
-      Alert.alert('Empty Reflection', 'Take your time. Even a single gentle word is enough.');
+  // Ephemeral vent release — clears immediately from memory and never saves or tracks
+  const handleReleaseToWorld = () => {
+    if (!title.trim() && !body.trim() && !voiceNote) {
+      Alert.alert('Nothing to Release', 'Speak, dictate, or write whatever is weighing on you first.');
+      return;
+    }
+    const snippet = body.trim() || title.trim() || 'Voice vent';
+    setReleasePreview(snippet);
+    setEditingEntryId(null);
+    setTitle('');
+    setBody('');
+    setVoiceNote(null);
+    setDraftState('Released · Not saved');
+    setReleaseModalVisible(true);
+  };
+
+  const handleSaveEntry = async () => {
+    if (!title.trim() && !body.trim() && !voiceNote) {
+      Alert.alert('Empty Reflection', 'Take your time. Even a single gentle word or voice note is enough.');
       return;
     }
 
@@ -162,8 +188,9 @@ export const JournalContent = ({
         e.id === editingEntryId
           ? {
             ...e,
-            title: title.trim() || 'A quiet thought',
+            title: title.trim() || (voiceNote ? 'Voice reflection' : 'A quiet thought'),
             body: body.trim(),
+            voiceNote,
             feelingLabel: feelingInfo.label,
             badgeBg: feelingInfo.bg,
             badgeColor: feelingInfo.color,
@@ -171,8 +198,11 @@ export const JournalContent = ({
           }
           : e
       );
+      if (!(await journalStorage.saveEntries(updatedEntries))) {
+        Alert.alert('Could not save securely', 'Your journal changes were not saved. Check device storage and try again.');
+        return;
+      }
       setEntries(updatedEntries);
-      journalStorage.saveEntries(updatedEntries);
       setDraftState('Saved · Just now');
       Alert.alert('Updated', 'Your changes have been quietly saved to this moment.');
     } else {
@@ -182,14 +212,18 @@ export const JournalContent = ({
         dayNumber: dayStr,
         badgeBg: feelingInfo.bg,
         badgeColor: feelingInfo.color,
-        title: title.trim() || 'A quiet thought',
+        title: title.trim() || (voiceNote ? 'Voice reflection' : 'A quiet thought'),
         feelingLabel: feelingInfo.label,
         body: body.trim(),
+        voiceNote,
         dateString: `TODAY, ${dayStr} ${now.toLocaleString('default', { month: 'short' }).toUpperCase()}`,
       };
       const updatedEntries = [newEntry, ...entries];
+      if (!(await journalStorage.saveEntries(updatedEntries))) {
+        Alert.alert('Could not save securely', 'Your journal entry was not saved. Check device storage and try again.');
+        return;
+      }
       setEntries(updatedEntries);
-      journalStorage.saveEntries(updatedEntries);
       setDraftState('Saved · Just now');
       Alert.alert(
         'Saved in Your Sanctuary',
@@ -198,10 +232,13 @@ export const JournalContent = ({
     }
   };
 
-  const handleDeleteEntry = (id) => {
+  const handleDeleteEntry = async (id) => {
     const updated = entries.filter((e) => e.id !== id);
+    if (!(await journalStorage.saveEntries(updated))) {
+      Alert.alert('Could not delete securely', 'Your journal entry was not deleted. Check device storage and try again.');
+      return;
+    }
     setEntries(updated);
-    journalStorage.saveEntries(updated);
     if (editingEntryId === id) {
       handleNewEntry();
     }
@@ -216,6 +253,7 @@ export const JournalContent = ({
     setEditingEntryId(entry.id);
     setTitle(entry.title || '');
     setBody(entry.body || '');
+    setVoiceNote(entry.voiceNote || null);
     if (entry.feelingLabel?.toLowerCase().includes('heavy')) setFeeling('heavy');
     else if (entry.feelingLabel?.toLowerCase().includes('between')) setFeeling('between');
     else setFeeling('lighter');
@@ -264,14 +302,16 @@ export const JournalContent = ({
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        window.alert('Plain-text export downloaded. This file is not encrypted; keep it somewhere private.');
       } catch (err) {
         console.error('Export download failed:', err);
+        window.alert('The journal text export could not be downloaded. Please try again.');
       }
     } else {
       Alert.alert(
-        'Archive Exported',
-        'Your moments have been formatted into an encrypted local text archive.'
+        'Journal export unavailable',
+        'Text export is currently available only on web. Voice-note audio is not included in the text export.'
       );
     }
   };
@@ -319,6 +359,11 @@ export const JournalContent = ({
               body={body}
               onChangeBody={(b) => {
                 setBody(b);
+                setDraftState('Unsaved draft');
+              }}
+              voiceNote={voiceNote}
+              onChangeVoiceNote={(vn) => {
+                setVoiceNote(vn);
                 setDraftState('Unsaved draft');
               }}
               selectedFeeling={feeling}
@@ -395,6 +440,15 @@ export const JournalContent = ({
         onExportEntries={handleExportEntries}
       />
 
+      <ReleaseToWorldModal
+        visible={releaseModalVisible}
+        previewText={releasePreview}
+        onClose={() => {
+          setReleaseModalVisible(false);
+          setReleasePreview('');
+        }}
+      />
+
       {/* In-App Legal Modal Popup for Privacy Policy */}
       <LegalModal
         visible={!!legalModalTab}
@@ -421,7 +475,7 @@ export const JournalScreen = ({ navigation, route }) => {
           if (saved.companion && !route?.params?.companion) {
             setCompanionId(saved.companion);
           }
-          if (saved.focusAreas && saved.focusAreas.length > 0 && !route?.params?.focusAreas) {
+          if (Array.isArray(saved.focusAreas) && !route?.params?.focusAreas) {
             setUserFocusAreas(saved.focusAreas);
           }
         }
@@ -434,6 +488,8 @@ export const JournalScreen = ({ navigation, route }) => {
       navigation?.navigate?.('Home');
     } else if (routeId === 'arcade') {
       navigation?.navigate?.('Arcade');
+    } else if (routeId === 'soundscapes' || routeId === 'chill') {
+      navigation?.navigate?.('Chill');
     } else if (routeId === 'baraza' || routeId === 'community') {
       navigation?.navigate?.('Community');
     } else if (routeId === 'sanctuary') {
@@ -452,7 +508,6 @@ export const JournalScreen = ({ navigation, route }) => {
             activeRoute="journal"
             onNavigate={handleNavigate}
             companionId={companionId}
-            showSupportCards={true}
           />
         )}
 

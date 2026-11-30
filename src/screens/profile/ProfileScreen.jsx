@@ -51,8 +51,10 @@ import { LegalModal } from '../legal/LegalScreen';
  */
 export const ProfileContent = ({
   companionId: initialCompanionId,
-  userFocusAreas = ['Anxiety & Panic'],
+  userFocusAreas = ['anxiety'],
+  onProfileUpdated,
   onNavigateHome,
+  onNavigateChill,
   onNavigateJournal,
   onSignOut,
   isWide = false,
@@ -90,8 +92,20 @@ export const ProfileContent = ({
             ...prev,
             nickname: resolvedNick || prev.nickname,
             bio: saved?.bio || prev.bio,
+            age: saved?.age || prev.age,
+            ageBand: saved?.ageBand || storedUser?.ageBand || prev.ageBand,
+            gender: saved?.gender || storedUser?.gender || prev.gender || 'prefer_not',
+            interests: Array.isArray(saved?.interests)
+              ? saved.interests
+              : Array.isArray(storedUser?.interests)
+                ? storedUser.interests
+                : prev.interests || [],
             location: saved?.location || prev.location,
-            focusAreas: saved?.focusAreas && saved.focusAreas.length > 0 ? saved.focusAreas : prev.focusAreas,
+            focusAreas: Array.isArray(saved?.focusAreas)
+              ? saved.focusAreas
+              : Array.isArray(storedUser?.primaryStruggles)
+                ? storedUser.primaryStruggles
+                : prev.focusAreas,
           }));
         }
       } catch (err) {
@@ -101,39 +115,49 @@ export const ProfileContent = ({
   }, []);
 
   const handleSaveProfile = async (updated) => {
-    const newProfile = { ...profile, ...updated };
-    setProfile(newProfile);
-    try {
-      await onboardingStorage.savePreferences({
-        ...newProfile,
-        companionId,
-      });
+    const newProfile = {
+      ...profile,
+      ...updated,
+      // Age & ageBand remain constant and cannot be changed after onboarding
+      age: profile.age,
+      ageBand: profile.ageBand,
+      focusAreas: Array.isArray(updated.focusAreas) ? updated.focusAreas : profile.focusAreas,
+      interests: Array.isArray(updated.interests) ? updated.interests : profile.interests,
+    };
+    await onboardingStorage.savePreferences({
+      ...newProfile,
+      companionId,
+    });
 
-      // Update local auth session so all screens see the new nickname, bio, and struggles immediately
-      const storedUser = await AuthService.getStoredUser();
-      if (storedUser) {
-        const updatedUser = {
-          ...storedUser,
-          nickname: newProfile.nickname,
-          bio: newProfile.bio,
-          primaryStruggles: newProfile.focusAreas || storedUser.primaryStruggles || [],
-          interests: storedUser.interests || [],
-        };
-        await AsyncStorage.setItem(AUTH_STORAGE_KEYS.USER_PROFILE, JSON.stringify(updatedUser));
-      }
+    const storedUser = await AuthService.getStoredUser();
+    if (storedUser) {
+      const updatedUser = {
+        ...storedUser,
+        nickname: newProfile.nickname,
+        bio: newProfile.bio,
+        primaryStruggles: newProfile.focusAreas,
+        interests: newProfile.interests,
+      };
+      await AsyncStorage.setItem(AUTH_STORAGE_KEYS.USER_PROFILE, JSON.stringify(updatedUser));
 
-      // Sync with Supabase backend database
       try {
         await apiClient.patch('/user/profile', {
           nickname: newProfile.nickname,
           bio: newProfile.bio,
-          primaryStruggles: newProfile.focusAreas || [],
-          ...(storedUser?.interests && { interests: storedUser.interests }),
+          primaryStruggles: newProfile.focusAreas,
+          interests: newProfile.interests,
         });
       } catch (backendErr) {
-        // Backend offline or local fallback
+        console.warn('Profile saved locally but could not sync with the account:', backendErr);
+        Alert.alert(
+          'Saved on this device',
+          'Your changes are saved here, but could not sync to your account. Reopen Edit Profile and save again when your connection is back.',
+        );
       }
-    } catch { }
+    }
+
+    setProfile(newProfile);
+    onProfileUpdated?.(newProfile);
     setActiveModal(null);
   };
 
@@ -206,7 +230,11 @@ export const ProfileContent = ({
         visible={activeModal === 'step_away'}
         theme={theme}
         onClose={() => setActiveModal(null)}
-        onConfirm={onSignOut}
+        onConfirm={async () => {
+          await AuthService.logout();
+          setActiveModal(null);
+          onSignOut?.();
+        }}
       />
 
       {/* -- Modals ------------------------------------------ */}
@@ -241,7 +269,7 @@ export const ProfileContent = ({
         onClose={() => setActiveModal(null)}
         onNavigateChill={() => {
           setActiveModal(null);
-          Alert.alert('Chill & Soundscapes', 'Streaming relaxing audio from your teammate\'s Chill Space.');
+          onNavigateChill?.();
         }}
       />
 
@@ -299,21 +327,21 @@ export const ProfileScreen = ({ navigation, route }) => {
   const isWide = isDesktop || isTablet;
 
   const companionId = route?.params?.companion || 'kovu';
-  const focusAreas = route?.params?.focusAreas || ['Anxiety & Panic'];
+  const focusAreas = route?.params?.focusAreas || ['anxiety'];
 
   const handleNavigate = (routeId) => {
     if (routeId === 'home') {
       navigation?.navigate?.('Home', { tab: 'home' });
     } else if (routeId === 'journal') {
-      navigation?.navigate?.('Journal', { companion: companionId, focusAreas });
+      navigation?.navigate?.('Journal', { companion: companionId });
     } else if (routeId === 'sanctuary') {
       // Already on profile
-    } else if (routeId === 'chill') {
-      Alert.alert('Chill Space', 'A calm space to unwind and listen to soothing sounds.');
+    } else if (routeId === 'chill' || routeId === 'soundscapes') {
+      navigation?.navigate?.('Chill');
     } else if (routeId === 'community' || routeId === 'baraza') {
       navigation?.navigate?.('Community');
     } else if (routeId === 'aurora') {
-      Alert.alert('Aurora Companion', 'Aurora AI companion session is starting...');
+      navigation?.navigate?.('Aurora');
     } else if (routeId === 'breath') {
       Alert.alert('Tulia Breathing', '60-second breathing exercise starting...');
     } else {
@@ -324,7 +352,7 @@ export const ProfileScreen = ({ navigation, route }) => {
   const handleSignOut = () => {
     navigation?.reset?.({
       index: 0,
-      routes: [{ name: 'Splash' }],
+      routes: [{ name: 'Welcome' }],
     });
   };
 
@@ -359,8 +387,9 @@ export const ProfileScreen = ({ navigation, route }) => {
               companionId={companionId}
               userFocusAreas={focusAreas}
               onNavigateHome={() => navigation?.navigate?.('Home', { tab: 'home' })}
+              onNavigateChill={() => navigation?.navigate?.('Chill')}
               onNavigateJournal={() =>
-                navigation?.navigate?.('Journal', { companion: companionId, focusAreas })
+                navigation?.navigate?.('Journal', { companion: companionId })
               }
               onSignOut={handleSignOut}
               isWide={isWide}

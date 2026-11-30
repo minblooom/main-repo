@@ -17,16 +17,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authStyles as s } from './authStyles';
+import { PASSWORD_RULES, validateStrongPassword } from '../../utils/passwordRules';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { onboardingStorage } from '../../services/onboardingStorage';
 import { LegalModal } from '../legal/LegalScreen';
 import { AuthService } from '../../core/api/authService';
+import { useI18n } from '../../services/i18n';
+import { showAlert } from '../../utils/alert';
 
 export const SignupScreen = ({ navigation }) => {
   const { isDesktop, isTablet } = useResponsiveLayout();
   const isWide = isDesktop || isTablet;
-
-  const [language, setLanguage] = useState('EN');
+  const { language, availableLanguages, cycleLanguage } = useI18n();
   const [nickname, setNickname] = useState('');
   const [contact, setContact] = useState('');
   const [password, setPassword] = useState('');
@@ -38,7 +40,6 @@ export const SignupScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState(null); // 'terms' | 'privacy' | 'disclaimer' | null
 
-  // Gentle float animation for the sloth mascot
   const floatAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -59,10 +60,9 @@ export const SignupScreen = ({ navigation }) => {
   }, []);
 
   const handleUrgentSupport = () => {
-    Alert.alert(
+    showAlert(
       'Urgent Support',
-      'If you need immediate help, reach out to the Kenya Red Cross Hotline at 1199 or Befrienders Kenya at +254 722 178 177. You are not alone.',
-      [{ text: 'Understood', style: 'default' }]
+      'If you need immediate help, reach out to the Kenya Red Cross Hotline at 1199 or Befrienders Kenya at +254 722 178 177. You are not alone.'
     );
   };
 
@@ -83,8 +83,23 @@ export const SignupScreen = ({ navigation }) => {
       errs.contact = 'Please enter your email or phone number.';
     } else if (c.includes('@')) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const domain = c.split('@')[1]?.toLowerCase() || '';
+      const typoSuggestions = {
+        'gmial.com': 'gmail.com',
+        'gmal.com': 'gmail.com',
+        'gmai.com': 'gmail.com',
+        'gmail.co': 'gmail.com',
+        'gamil.com': 'gmail.com',
+        'yaho.com': 'yahoo.com',
+        'yahooo.com': 'yahoo.com',
+        'hotmal.com': 'hotmail.com',
+        'outlok.com': 'outlook.com',
+        'iclod.com': 'icloud.com',
+      };
       if (!emailRegex.test(c)) {
         errs.contact = 'Please enter a valid email address.';
+      } else if (typoSuggestions[domain]) {
+        errs.contact = `This email doesn't seem to exist — did you mean @${typoSuggestions[domain]}?`;
       }
     } else {
       const digits = c.replace(/\D/g, '');
@@ -93,10 +108,9 @@ export const SignupScreen = ({ navigation }) => {
       }
     }
 
-    if (!p) {
-      errs.password = 'Please create a password.';
-    } else if (p.length < 6) {
-      errs.password = 'Password must be at least 6 characters.';
+    const passwordErr = validateStrongPassword(p);
+    if (passwordErr) {
+      errs.password = passwordErr;
     }
 
     if (!cp) {
@@ -120,36 +134,44 @@ export const SignupScreen = ({ navigation }) => {
 
     setLoading(true);
     try {
-      // Save to onboarding storage first (used in onboarding steps)
+      await AuthService.register({
+        nickname: name,
+        contact: contactVal,
+        password,
+      });
+
+      await onboardingStorage.setOnboardingCompleted(false);
       await onboardingStorage.savePreferences({ nickname: name, contact: contactVal });
+      if (navigation) navigation.replace('GentleHello');
+    } catch (backendErr) {
+      const status = backendErr?.response?.status;
+      const code = backendErr?.response?.data?.error?.code;
+      const msg = backendErr?.response?.data?.message || '';
 
-      // Try to register with backend (non-blocking — onboarding still works offline)
-      try {
-        await AuthService.register({
-          nickname: name,
-          contact: contactVal,
-          password,
-          // ageBand and gender come from onboarding steps — added later
+      if (
+        status === 409 ||
+        code === 'CONTACT_TAKEN' ||
+        msg.toLowerCase().includes('already') ||
+        msg.toLowerCase().includes('exists')
+      ) {
+        setErrors({
+          contact: 'An account with this email or phone already exists.',
+          contactTaken: true,
         });
-      } catch (backendErr) {
-        // If the backend is unreachable, still allow onboarding to proceed
-        // The registration will be retried when the user completes onboarding
-        const msg = backendErr?.response?.data?.message || '';
-        if (msg.toLowerCase().includes('already') || msg.toLowerCase().includes('exists') || msg.toLowerCase().includes('duplicate')) {
-          setErrors({ general: 'That email or nickname is already taken. Try a different one or sign in.' });
-          setLoading(false);
-          return;
-        }
-        // Network / server unavailable — proceed to onboarding anyway
-        console.warn('[SignupScreen] Backend unreachable, proceeding offline:', backendErr?.message);
+      } else if (
+        code === 'EMAIL_DOMAIN_INVALID' ||
+        code === 'INVALID_CONTACT' ||
+        msg.toLowerCase().includes("doesn't seem to exist") ||
+        msg.toLowerCase().includes('domain')
+      ) {
+        setErrors({
+          contact: msg || "That email doesn't seem to exist. Please use a real email address.",
+        });
+      } else {
+        setErrors({
+          general: msg || 'Could not create your account right now. Please check your connection and try again.',
+        });
       }
-
-      // Always navigate to onboarding after successful local save
-      if (navigation) {
-        navigation.navigate('GentleHello');
-      }
-    } catch (err) {
-      setErrors({ general: 'Something went wrong. Please try again.' });
     } finally {
       setLoading(false);
     }
@@ -174,17 +196,6 @@ export const SignupScreen = ({ navigation }) => {
           <View style={s.topHeader}>
             <Text style={s.brandTitle}>mindbloom</Text>
             <View style={s.headerRightLinks}>
-              <TouchableOpacity
-                onPress={() => setLanguage(language === 'EN' ? 'SW' : 'EN')}
-                style={s.langBtn}
-                activeOpacity={0.7}
-              >
-                <Text style={s.langText}>
-                  <Text style={language === 'EN' ? s.langActive : s.langInactive}>EN</Text>
-                  {' | '}
-                  <Text style={language === 'SW' ? s.langActive : s.langInactive}>SW</Text>
-                </Text>
-              </TouchableOpacity>
               <TouchableOpacity onPress={handleUrgentSupport} activeOpacity={0.7}>
                 <Text style={s.urgentLink}>Need urgent support?</Text>
               </TouchableOpacity>
@@ -232,7 +243,6 @@ export const SignupScreen = ({ navigation }) => {
               <Text style={s.formTitle}>Create your space.</Text>
               <Text style={s.formSubhead}>Free, private, and entirely yours.</Text>
 
-              {/* Segmented tab switcher — matches LoginScreen layout */}
               <View style={s.segmentedTabsContainer}>
                 <View style={[s.tabButton, s.tabButtonActive]}>
                   <Text style={[s.tabText, s.tabTextActive]}>Create account</Text>
@@ -246,14 +256,12 @@ export const SignupScreen = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
 
-              {/* General error banner */}
               {errors.general ? (
                 <View style={s.errorBanner}>
                   <Text style={s.errorBannerText}>{errors.general}</Text>
                 </View>
               ) : null}
 
-              {/* Fields */}
               <View style={s.fieldsBlock}>
 
                 {/* 1. Nickname */}
@@ -297,7 +305,16 @@ export const SignupScreen = ({ navigation }) => {
                     editable={!loading}
                   />
                   {submitted && errors.contact ? (
-                    <Text style={s.errorText}>{errors.contact}</Text>
+                    <View>
+                      <Text style={s.errorText}>{errors.contact}</Text>
+                      {errors.contactTaken && (
+                        <TouchableOpacity onPress={goToLogin} style={{ marginTop: 4 }}>
+                          <Text style={[s.forgotBtnText, { fontWeight: '800' }]}>
+                            Sign in instead →
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   ) : (
                     <Text style={s.helperText}>We'll never share this with anyone.</Text>
                   )}
@@ -315,7 +332,7 @@ export const SignupScreen = ({ navigation }) => {
                         setPassword(text);
                         if (submitted) setErrors(validateForm(undefined, undefined, text, undefined));
                       }}
-                      placeholder="At least 6 characters"
+                      placeholder="8+ chars, upper, lower, number & symbol"
                       placeholderTextColor="#76648E"
                       secureTextEntry={!showPassword}
                       editable={!loading}
@@ -327,6 +344,21 @@ export const SignupScreen = ({ navigation }) => {
                       <Text style={s.showBtnText}>{showPassword ? 'Hide' : 'Show'}</Text>
                     </TouchableOpacity>
                   </View>
+                  {password.length > 0 && (
+                    <View style={{ marginTop: 6, gap: 2 }}>
+                      {PASSWORD_RULES.map((rule) => {
+                        const met = rule.test(password);
+                        return (
+                          <Text
+                            key={rule.id}
+                            style={[s.helperText, { color: met ? '#2D7A4F' : '#8A769E', marginTop: 0 }]}
+                          >
+                            {met ? '✓' : '○'} {rule.label}
+                          </Text>
+                        );
+                      })}
+                    </View>
+                  )}
                   {submitted && errors.password ? (
                     <Text style={s.errorText}>{errors.password}</Text>
                   ) : (
@@ -377,6 +409,7 @@ export const SignupScreen = ({ navigation }) => {
                   )}
                 </TouchableOpacity>
 
+
                 {/* Sign-in Switch Link */}
                 <TouchableOpacity
                   onPress={goToLogin}
@@ -426,12 +459,12 @@ export const SignupScreen = ({ navigation }) => {
         </View>
       </ScrollView>
 
-      {/* In-App Terms, Privacy & Disclaimer Modal Popup */}
       <LegalModal
         visible={!!legalModalTab}
         initialTab={legalModalTab || 'terms'}
         onClose={() => setLegalModalTab(null)}
       />
+
     </SafeAreaView>
   );
 };

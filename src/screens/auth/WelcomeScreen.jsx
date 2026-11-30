@@ -2,6 +2,10 @@
 // Exact implementation of Figma "Mindbloom · Sign up or sign in" screen
 // Serves as the warm welcome landing right after the splash screen
 
+// src/screens/auth/WelcomeScreen.jsx
+// Exact implementation of Figma "Mindbloom · Sign up or sign in" screen
+// Serves as the warm welcome landing right after the splash screen
+
 import React, { useRef, useEffect } from 'react';
 import {
   View,
@@ -15,6 +19,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
+import { styles } from './styles/WelcomeScreen.styles';
+import { showAlert } from '../../utils/alert';
 
 export const WelcomeScreen = ({ navigation }) => {
   const { isDesktop, isTablet } = useResponsiveLayout();
@@ -49,10 +55,9 @@ export const WelcomeScreen = ({ navigation }) => {
   }, []);
 
   const handleSupportPress = () => {
-    Alert.alert(
+    showAlert(
       'Urgent Support',
-      'If you need immediate help, reach out to the Kenya Red Cross Hotline at 1199 or Befrienders Kenya at +254 722 178 177. You are not alone.',
-      [{ text: 'Understood', style: 'default' }]
+      'If you need immediate help, reach out to the Kenya Red Cross Hotline at 1199 or Befrienders Kenya at +254 722 178 177. You are not alone.'
     );
   };
 
@@ -111,7 +116,7 @@ export const WelcomeScreen = ({ navigation }) => {
                 </Text>
 
                 <Text style={styles.privateDisclaimer}>
-                  * 100% private space. Rooted in real mental wellbeing.
+                  - Private journaling and clear data practices.
                 </Text>
               </View>
 
@@ -170,5 +175,3 @@ export const WelcomeScreen = ({ navigation }) => {
     </SafeAreaView>
   );
 };
-
-import { styles } from './styles/WelcomeScreen.styles';

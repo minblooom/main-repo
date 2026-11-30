@@ -6,7 +6,8 @@
 // Strictly zero county names and clean icon-free typography
 
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { styles } from './styles/MomentsSection.styles';
 import { colors } from '../../../theme/colors';
 
 // Daily rotating podcasts curated by wellness focus area
@@ -110,11 +111,11 @@ export const MomentsSection = ({
 
   const cards = [
     {
-      id: 'soundscapes',
-      category: "TODAY'S PODCAST · 10 MIN",
-      title: dailyPodcast.title,
-      desc: dailyPodcast.desc,
-      cta: 'Listen on Chill & Soundscapes →',
+      id: 'baraza',
+      category: 'COMMUNITY BARAZA · SAFE CIRCLES',
+      title: 'Soft Space in a Loud World',
+      desc: 'Step into a quiet peer circle when you want warm company — zero pressure to speak.',
+      cta: 'Visit Community Baraza →',
       bg: '#EDF5EE',
       border: '#D8ECDA',
       textDark: '#2C5A38',
@@ -130,11 +131,11 @@ export const MomentsSection = ({
       textDark: '#8A531C',
     },
     {
-      id: 'acacia',
+      id: 'arcade',
       category: 'MINDFUL PLAY · AT YOUR PACE',
-      title: 'The acacia worry tree',
-      desc: 'Set a worry down. Make room to grow.',
-      cta: 'Play a little →',
+      title: 'Blooms Arcade',
+      desc: 'Gentle, score-free mini-games to help your mind reset at your own pace.',
+      cta: 'Open Blooms Arcade →',
       bg: '#F0EAFA',
       border: '#DFD5F0',
       textDark: colors.brand,
@@ -186,74 +187,3 @@ export const MomentsSection = ({
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  section: {
-    marginVertical: 4,
-    gap: 12,
-  },
-  header: {
-    marginBottom: 4,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.3,
-  },
-  sectionSubtitle: {
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  cardRow: {
-    flexDirection: 'column',
-    gap: 14,
-  },
-  cardRowWide: {
-    flexDirection: 'row',
-  },
-  card: {
-    flex: 1,
-    borderRadius: 22,
-    padding: 20,
-    borderWidth: 1,
-    justifyContent: 'space-between',
-    minHeight: 160,
-    shadowColor: '#492542',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  cardTag: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  cardBody: {
-    gap: 4,
-    marginBottom: 16,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1A1A1A',
-    lineHeight: 22,
-  },
-  cardDesc: {
-    fontSize: 12,
-    color: '#666',
-    lineHeight: 17,
-  },
-  cardCta: {
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-});

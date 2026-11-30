@@ -1,305 +1,368 @@
 // src/screens/community/CommunityScreen.jsx
-// MindBloom Community Baraza Hub
-// Connects peer spaces, identity rooms, sharing circles, and daily encouragement.
+// MindBloom Community Baraza Hub — modular orchestrator
 
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  SafeAreaView,
-} from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, ScrollView, SafeAreaView } from 'react-native';
+import { styles } from './styles/CommunityScreen.styles';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../theme/ThemeContext';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { SidebarNav } from '../../components/navigation/SidebarNav';
 import { BottomNavBar } from '../../components/navigation/BottomNavBar';
-import { CommunitySpacesProvider, CommunitySpacesContext } from '../../features/community/context/CommunitySpacesContext';
-import { BarazaPresenceBar } from '../../features/community/baraza/BarazaPresenceBar';
-import { CommunityGreeting } from '../../features/community/baraza/CommunityGreeting';
-import { CommunitySpaceCard } from '../../features/community/baraza/CommunitySpaceCard';
-import { BackButton } from '../../features/community/baraza/BackButton';
-import { GroupSpaceView } from '../../features/community/groups/GroupSpaceView';
-import { SharingCircleView } from '../../features/community/circles/SharingCircleView';
-import { IdentitySpaceView } from '../../features/community/identity/IdentitySpaceView';
-import { EncouragementPage } from '../../features/community/encouragement/EncouragementPage';
+import { BarazaGroupChatView } from '../../features/community/circles/BarazaGroupChatView';
 import { SmallWinsSection } from '../../features/community/smallWins/SmallWinsSection';
 import { VentBoxSection } from '../../features/community/vent/VentBoxSection';
-import { ChaiMemesSection } from '../../features/community/memes/ChaiMemesSection';
-
-const TABS = [
-  { id: 'spaces', label: 'All Spaces 🌿' },
-  { id: 'small_wins', label: 'Small Wins 🌟' },
-  { id: 'vent_box', label: 'Vent & Burn 🔥' },
-  { id: 'chai_memes', label: 'Chai & Memes ☕' },
-  { id: 'encouragement', label: 'Encouragement 🌸' },
-  { id: 'groups', label: 'Peer Pods 👥' },
-  { id: 'circles', label: 'Sharing Circles ⭕' },
-  { id: 'identity', label: 'Identity & Roots 🌍' },
+import {
+  getMatchingCirclesForUser,
+  canAccessCircle,
+  isMinorCohort,
+} from '../../features/community/services/circleMatchingService';
+import { onboardingStorage } from '../../services/onboardingStorage';
+import { AuthService } from '../../core/api/authService';
+import { useCommunityStore } from '../../features/community/store/communityStore';
+import { CommunityHeader } from './components/CommunityHeader';
+import { QuickActionsGrid } from './components/QuickActionsGrid';
+import { PrimaryCircleCard } from './components/PrimaryCircleCard';
+import { TeenSanctuaryBox } from './components/TeenSanctuaryBox';
+import { CirclesFeedSection } from './components/CirclesFeedSection';
+import { CommunityFeatureModal } from './components/CommunityFeatureModal';
+import { BarazaPresenceBar } from '../../features/community/baraza/BarazaPresenceBar';
+import { TeenDailyPulse } from './components/TeenDailyPulse';
+const ADULT_CATEGORIES = [
+  'All Circles',
+  'Youth & Campus 🎓',
+  'Nairobi Hustle 💼',
+  'Healing & Tulia 🌿',
+  'Night Owls 🌙',
+  'Sisterhood 🌸',
+  "Men's Grounding 🦁",
 ];
 
-export const CommunityContent = ({
-  companionId = 'noodle',
-  onNavigateHome,
-  onNavigateSanctuary,
-  onNavigateJournal,
-  isWide = false,
-}) => {
-  const { theme } = useTheme();
-  const [activeSubTab, setActiveSubTab] = useState('spaces');
-  const [selectedSpace, setSelectedSpace] = useState(null);
-
-  // If viewing a detailed space
-  if (selectedSpace) {
-    return (
-      <View style={[styles.detailContainer, { backgroundColor: theme.bg }]}>
-        <View style={styles.detailHeader}>
-          <BackButton
-            label="‹ Back to Baraza"
-            onPress={() => setSelectedSpace(null)}
-          />
-        </View>
-        {selectedSpace.type === 'circle' ? (
-          <SharingCircleView circle={selectedSpace} onBack={() => setSelectedSpace(null)} />
-        ) : selectedSpace.type === 'identity' ? (
-          <IdentitySpaceView space={selectedSpace} onBack={() => setSelectedSpace(null)} />
-        ) : (
-          <GroupSpaceView group={selectedSpace} onBack={() => setSelectedSpace(null)} />
-        )}
-      </View>
-    );
-  }
-
-  return (
-    <CommunitySpacesContext.Consumer>
-      {(context) => {
-        const spaces = context?.spaces || [];
-        const joinSpace = context?.joinSpace;
-        const leaveSpace = context?.leaveSpace;
-
-        const filteredSpaces = spaces.filter((s) => {
-          if (activeSubTab === 'spaces') return true;
-          if (activeSubTab === 'groups') return s.type === 'group';
-          if (activeSubTab === 'circles') return s.type === 'circle';
-          if (activeSubTab === 'identity') return s.type === 'identity';
-          return true;
-        });
-
-        return (
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={[
-              styles.scrollContainer,
-              isWide && styles.scrollContainerWide,
-              { backgroundColor: theme.bg },
-            ]}
-          >
-            <View style={[styles.maxWrapper, isWide && styles.maxWrapperWide]}>
-              {/* Top Greeting & Community Presence */}
-              <CommunityGreeting
-                companionId={companionId}
-                message="Karibu Baraza. You don't have to carry everything alone today."
-              />
-
-              <View style={styles.presenceWrap}>
-                <BarazaPresenceBar />
-              </View>
-
-              {/* Sub-tabs for Spaces */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.tabScroll}
-              >
-                {TABS.map((tab) => {
-                  const isActive = activeSubTab === tab.id;
-                  return (
-                    <TouchableOpacity
-                      key={tab.id}
-                      style={[
-                        styles.subTabPill,
-                        { backgroundColor: theme.cardBg, borderColor: theme.divider },
-                        isActive && [
-                          styles.subTabPillActive,
-                          { backgroundColor: theme.accent, borderColor: theme.accent },
-                        ],
-                      ]}
-                      onPress={() => setActiveSubTab(tab.id)}
-                      activeOpacity={0.8}
-                    >
-                      <Text
-                        style={[
-                          styles.subTabText,
-                          { color: theme.textSecondary },
-                          isActive && [styles.subTabTextActive, { color: '#FFFFFF' }],
-                        ]}
-                      >
-                        {tab.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* View Content */}
-              {activeSubTab === 'small_wins' ? (
-                <SmallWinsSection companionId={companionId} />
-              ) : activeSubTab === 'vent_box' ? (
-                <VentBoxSection />
-              ) : activeSubTab === 'chai_memes' ? (
-                <ChaiMemesSection />
-              ) : activeSubTab === 'encouragement' ? (
-                <EncouragementPage companionId={companionId} />
-              ) : (
-                <View style={styles.cardsGrid}>
-                  {filteredSpaces.map((space) => (
-                    <CommunitySpaceCard
-                      key={space.id}
-                      type={space.type}
-                      title={space.title}
-                      description={space.description}
-                      meta={`${space.memberCount || 12} members · ${space.category || 'Peer Space'}`}
-                      preview={space.preview}
-                      joined={space.joined}
-                      onPress={() => setSelectedSpace(space)}
-                      quickLabel={space.joined ? 'Leave' : 'Join'}
-                      onQuick={() => {
-                        if (space.joined) {
-                          leaveSpace?.(space.id);
-                        } else {
-                          joinSpace?.(space.id);
-                        }
-                      }}
-                    />
-                  ))}
-                </View>
-              )}
-            </View>
-          </ScrollView>
-        );
-      }}
-    </CommunitySpacesContext.Consumer>
-  );
-};
+const TEEN_CATEGORIES = [
+  'All Circles',
+  'School & Exams 🎒',
+  'After-School & Unwind 🎧',
+  'Creative & Identity 🎨',
+  'Sisterhood 🌸',
+  "Brothers' Grounding 🛡️",
+];
 
 export const CommunityScreen = ({ navigation, route }) => {
   const { theme } = useTheme();
   const { isDesktop, isTablet } = useResponsiveLayout();
   const isWide = isDesktop || isTablet;
-  const companionId = route?.params?.companion || 'noodle';
+  const companionId = (route && route.params && route.params.companion) || 'noodle';
+
+  const [selectedCategory, setSelectedCategory] = useState('All Circles');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [circleLastMessages, setCircleLastMessages] = useState({});
+  const [selectedCircle, setSelectedCircle] = useState(null);
+  const [circleDraftText, setCircleDraftText] = useState('');
+  const [activeModal, setActiveModal] = useState(null); // 'small_wins' | 'vent_box' | null
+  const { joinedCircleIds, hydrate } = useCommunityStore();
+  const [userProfile, setUserProfile] = useState({
+    age: '18-24',
+    gender: 'prefer_not',
+    focusAreas: [],
+    interests: [],
+  });
+
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
+  useEffect(() => {
+    async function loadUserPreferences() {
+      try {
+        const [prefs, storedUser] = await Promise.all([
+          onboardingStorage.getPreferences(),
+          AuthService.getStoredUser(),
+        ]);
+        if (prefs || storedUser) {
+          setUserProfile({
+            age:
+              prefs?.age ||
+              prefs?.ageBand ||
+              prefs?.ageGroup ||
+              storedUser?.ageBand ||
+              storedUser?.age ||
+              '18-24',
+            gender: prefs?.gender || storedUser?.gender || 'prefer_not',
+            focusAreas:
+              prefs?.focusAreas ||
+              prefs?.primaryStruggles ||
+              storedUser?.primaryStruggles ||
+              [],
+            interests: prefs?.interests || storedUser?.interests || [],
+          });
+        }
+      } catch(_err){}
+    }
+    loadUserPreferences();
+    const unsubscribe = navigation?.addListener?.('focus', loadUserPreferences);
+    return unsubscribe;
+  }, [navigation]);
+
+  const { primaryMatch, eligibleCircles, userAgeBand } = useMemo(
+    () =>
+      getMatchingCirclesForUser({
+        age: userProfile.age,
+        gender: userProfile.gender,
+        focusAreas: userProfile.focusAreas,
+        interests: userProfile.interests,
+      }),
+    [userProfile]
+  );
+
+  const isTeenCohort = isMinorCohort(userAgeBand);
+
+  const visibleCategories = useMemo(() => {
+    const g = String(userProfile.gender || 'prefer_not').toLowerCase().trim();
+    const base = isTeenCohort ? TEEN_CATEGORIES : ADULT_CATEGORIES;
+    return base.filter((cat) => {
+      if (cat === 'Sisterhood 🌸') return g === 'female';
+      if (cat === "Men's Grounding 🦁" || cat === "Brothers' Grounding 🛡️") return g === 'male';
+      return true;
+    });
+  }, [userProfile.gender, isTeenCohort]);
+
+  const handleSelectCircle = (circle) => {
+    if (!canAccessCircle(userAgeBand, circle)) return;
+    setSelectedCircle(circle);
+  };
+
+  useEffect(() => {
+    if (!visibleCategories.includes(selectedCategory)) {
+      setSelectedCategory('All Circles');
+    }
+  }, [visibleCategories, selectedCategory]);
+
+  const filteredCircles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = eligibleCircles.filter((c) => {
+      const catOk = selectedCategory === 'All Circles' || c.category === selectedCategory;
+      if (!catOk) return false;
+      if (!q) return true;
+      const lastMsgText = circleLastMessages[c.id]?.text || '';
+      return (
+        c.title?.toLowerCase().includes(q) ||
+        c.description?.toLowerCase().includes(q) ||
+        c.category?.toLowerCase().includes(q) ||
+        lastMsgText.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      const aTs = circleLastMessages[a.id]?.createdAtMs || 0;
+      const bTs = circleLastMessages[b.id]?.createdAtMs || 0;
+      return bTs - aTs;
+    });
+  }, [eligibleCircles, selectedCategory, searchQuery, circleLastMessages]);
+
+  useEffect(() => {
+    if (selectedCircle) return;
+    let cancelled = false;
+    async function loadLastMessages() {
+      try {
+        const entries = await Promise.all(
+          eligibleCircles.map(async (c) => {
+            const raw = await AsyncStorage.getItem(`mindbloom:baraza:chat:${c.id}:v2`);
+            if (!raw) return [c.id, null];
+            const msgs = JSON.parse(raw);
+            if (!Array.isArray(msgs) || msgs.length === 0) return [c.id, null];
+            const last = msgs[msgs.length - 1];
+            return [
+              c.id,
+              {
+                sender: last.sender || 'You',
+                text: last.text || (last.voiceNote ? '🎙️ Voice note' : ''),
+                time: last.time || '',
+                createdAtMs: Number(String(last.id || '').replace('msg-', '')) || 0,
+              },
+            ];
+          })
+        );
+        if (!cancelled) {
+          const map = {};
+          entries.forEach(([id, val]) => {
+            if (val) map[id] = val;
+          });
+          setCircleLastMessages(map);
+        }
+      } catch {}
+    }
+    loadLastMessages();
+    return () => {
+      cancelled = true;
+    };
+  }, [eligibleCircles, selectedCircle]);
+
+  const joinedCircles = useMemo(
+    () => eligibleCircles.filter((c) => joinedCircleIds.includes(c.id)),
+    [eligibleCircles, joinedCircleIds]
+  );
 
   const handleNavigate = (routeId) => {
-    if (routeId === 'home') {
-      navigation.navigate('Home');
-    } else if (routeId === 'journal') {
-      navigation.navigate('Journal');
-    } else if (routeId === 'arcade') {
-      navigation.navigate('Arcade');
-    } else if (routeId === 'sanctuary') {
-      navigation.navigate('Profile');
-    } else if (routeId === 'baraza' || routeId === 'community') {
-      // already on community screen
-    }
+    setActiveModal(null);
+    if (routeId === 'home') navigation.navigate('Home');
+    else if (routeId === 'journal') navigation.navigate('Journal');
+    else if (routeId === 'arcade') navigation.navigate('Arcade');
+    else if (routeId === 'soundscapes' || routeId === 'chill') navigation.navigate('Chill');
+    else if (routeId === 'sanctuary') navigation.navigate('Profile');
+    else if (routeId === 'baraza' || routeId === 'community') setSelectedCircle(null);
   };
 
   return (
-    <CommunitySpacesProvider>
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
-        <View style={[styles.rootContainer, { backgroundColor: theme.bg }]}>
-          {isWide && (
-            <SidebarNav
-              activeRoute="baraza"
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.bg }]}>
+      <View style={[styles.rootContainer, { backgroundColor: theme.bg }]}>
+        {isWide && (
+          <SidebarNav
+            activeRoute="baraza"
+            onNavigate={handleNavigate}
+            companionId={companionId}
+          />
+        )}
+
+        <View style={[styles.mainContent, { backgroundColor: theme.bg }]}>
+          {selectedCircle ? (
+            <BarazaGroupChatView
+              circle={selectedCircle}
+              userAgeBand={userAgeBand}
+              initialDraft={circleDraftText}
+              onBack={() => {
+                setCircleDraftText('');
+                setSelectedCircle(null);
+              }}
+            />
+          ) : (
+            <ScrollView
+              contentContainerStyle={[
+                styles.scrollContainer,
+                isWide && styles.scrollContainerWide,
+              ]}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={[styles.maxWrapper, isWide && styles.maxWrapperWide]}>
+                <CommunityHeader userAgeBand={userAgeBand} />
+
+                <QuickActionsGrid
+                  onOpenSmallWins={() => setActiveModal('small_wins')}
+                  onOpenVentBox={() => setActiveModal('vent_box')}
+                  isTeenCohort={isTeenCohort}
+                />
+
+                {isTeenCohort ? (
+                  <View style={{ gap: 20 }}>
+                    <TeenSanctuaryBox
+                      companionId={companionId}
+                      primaryMatch={primaryMatch}
+                      isJoined={joinedCircleIds.includes(primaryMatch?.id)}
+                      onSelectCircle={handleSelectCircle}
+                    />
+
+                    <BarazaPresenceBar
+                      cohortKey={userAgeBand}
+                      primaryCircle={primaryMatch}
+                      onTakeToCircle={(circle, draft) => {
+                        setCircleDraftText(draft || '');
+                        handleSelectCircle(circle);
+                      }}
+                      onOpenChill={(initialTab, vibeLabel) =>
+                        navigation.navigate('Chill', { initialTab, vibeLabel })
+                      }
+                    />
+
+                    <TeenDailyPulse
+                      companionId={companionId}
+                      userAgeBand={userAgeBand}
+                    />
+
+                    <CirclesFeedSection
+                      userAgeBand={userAgeBand}
+                      joinedCircles={joinedCircles}
+                      joinedCircleIds={joinedCircleIds}
+                      visibleCategories={visibleCategories}
+                      selectedCategory={selectedCategory}
+                      onSelectCategory={setSelectedCategory}
+                      searchQuery={searchQuery}
+                      onChangeSearchQuery={setSearchQuery}
+                      filteredCircles={filteredCircles}
+                      circleLastMessages={circleLastMessages}
+                      onSelectCircle={handleSelectCircle}
+                    />
+                  </View>
+                ) : (
+                  <>
+                    <PrimaryCircleCard
+                      primaryMatch={primaryMatch}
+                      userAgeBand={userAgeBand}
+                      isJoined={joinedCircleIds.includes(primaryMatch?.id)}
+                      onPress={() => handleSelectCircle(primaryMatch)}
+                    />
+
+                    <CirclesFeedSection
+                      userAgeBand={userAgeBand}
+                      joinedCircles={joinedCircles}
+                      joinedCircleIds={joinedCircleIds}
+                      visibleCategories={visibleCategories}
+                      selectedCategory={selectedCategory}
+                      onSelectCategory={setSelectedCategory}
+                      searchQuery={searchQuery}
+                      onChangeSearchQuery={setSearchQuery}
+                      filteredCircles={filteredCircles}
+                      circleLastMessages={circleLastMessages}
+                      onSelectCircle={handleSelectCircle}
+                    />
+
+                    <View style={{ marginTop: 24 }}>
+                      <BarazaPresenceBar
+                      cohortKey={userAgeBand}
+                      primaryCircle={primaryMatch}
+                      onTakeToCircle={(circle, draft) => {
+                        setCircleDraftText(draft || '');
+                        handleSelectCircle(circle);
+                      }}
+                      onOpenChill={(initialTab, vibeLabel) =>
+                        navigation.navigate('Chill', { initialTab, vibeLabel })
+                      }
+                    />
+                    </View>
+                  </>
+                )}
+              </View>
+            </ScrollView>
+          )}
+
+          {!isWide && (
+            <BottomNavBar
+              activeRoute="community"
               onNavigate={handleNavigate}
               companionId={companionId}
             />
           )}
-
-          <View style={[styles.mainContent, { backgroundColor: theme.bg }]}>
-            <CommunityContent
-              companionId={companionId}
-              onNavigateHome={() => navigation.navigate('Home')}
-              onNavigateSanctuary={() => navigation.navigate('Profile')}
-              onNavigateJournal={() => navigation.navigate('Journal')}
-              isWide={isWide}
-            />
-
-            {!isWide && (
-              <BottomNavBar
-                activeRoute="community"
-                onNavigate={handleNavigate}
-                companionId={companionId}
-              />
-            )}
-          </View>
         </View>
-      </SafeAreaView>
-    </CommunitySpacesProvider>
+      </View>
+
+      <CommunityFeatureModal
+        visible={activeModal === 'small_wins'}
+        onClose={() => setActiveModal(null)}
+        kicker="A LITTLE PROGRESS, ON YOUR TERMS"
+        title="Small Wins Wall."
+        subtitle="Celebrate the daily acts of courage. A hint of encouragement, never pressure."
+        isWide={isWide}
+      >
+        <SmallWinsSection companionId={companionId} />
+      </CommunityFeatureModal>
+
+      <CommunityFeatureModal
+        visible={activeModal === 'vent_box'}
+        onClose={() => setActiveModal(null)}
+        kicker="YOUR SAFE SANCTUARY, WITHOUT JUDGMENT"
+        title="Safe Vent Box."
+        subtitle="Release emotional weight anonymously or let it burn to ashes. Your emotions shape this space."
+        isWide={isWide}
+      >
+        <VentBoxSection />
+      </CommunityFeatureModal>
+    </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  rootContainer: {
-    flex: 1,
-    flexDirection: 'row',
-  },
-  mainContent: {
-    flex: 1,
-    flexDirection: 'column',
-  },
-  scrollContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 48,
-  },
-  scrollContainerWide: {
-    paddingHorizontal: 32,
-    paddingTop: 24,
-  },
-  maxWrapper: {
-    width: '100%',
-    maxWidth: 960,
-    alignSelf: 'center',
-    gap: 16,
-  },
-  maxWrapperWide: {
-    gap: 20,
-  },
-  presenceWrap: {
-    marginVertical: 4,
-  },
-  tabScroll: {
-    gap: 8,
-    paddingVertical: 8,
-  },
-  subTabPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  subTabPillActive: {
-    borderWidth: 1,
-  },
-  subTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  subTabTextActive: {
-    fontWeight: '700',
-  },
-  cardsGrid: {
-    gap: 12,
-    marginTop: 8,
-  },
-  detailContainer: {
-    flex: 1,
-    padding: 16,
-  },
-  detailHeader: {
-    marginBottom: 12,
-  },
-});
