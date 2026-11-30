@@ -5,10 +5,10 @@ import {
   Text,
   TouchableOpacity,
   Image,
-  StyleSheet,
   Animated,
   Platform,
 } from 'react-native';
+import { teenStyles, styles } from './styles/BarazaPresenceBar.styles';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../../theme/ThemeContext';
 import { COMPANION_MAP } from '../../../constants/companions';
@@ -32,6 +32,7 @@ const LANTERNS = [
     glowBorder: '#F3D7A4',
     glowAccent: '#9A5B13',
     blessing: 'A warm light is lit in the room for anyone carrying something quietly today.',
+    circlePrompt: '🏮 Lighting a quiet lantern for anyone carrying something today.',
   },
   {
     key: 'chai',
@@ -43,6 +44,7 @@ const LANTERNS = [
     glowBorder: '#E7C9BC',
     glowAccent: '#7D442B',
     blessing: 'A fresh cup is poured at the table—sit awhile, no rush to speak.',
+    circlePrompt: '🫖 Pouring a warm cup of chai at the table — how is everyone holding up?',
   },
   {
     key: 'wildflower',
@@ -54,6 +56,7 @@ const LANTERNS = [
     glowBorder: '#CFE5D2',
     glowAccent: '#2C5A38',
     blessing: 'A small wildflower rests on the table—a gentle reminder that growth takes time.',
+    circlePrompt: '🌼 Leaving a small wildflower here — wishing everyone gentle growth today.',
   },
   {
     key: 'presence',
@@ -65,6 +68,7 @@ const LANTERNS = [
     glowBorder: '#D9CBEF',
     glowAccent: '#5B3765',
     blessing: 'Steady, quiet company for everyone who simply needed somewhere safe to land.',
+    circlePrompt: '🕯️ Holding quiet space for anyone who just needs steady company today.',
   },
 ];
 
@@ -155,7 +159,7 @@ function VibeChip({ vibe, onPress, picked }) {
 }
 
 // Teen Baraza Table — interactive vibe cloud + live room mood meter + echo boost
-function TeenBarazaTable({ storageKey, theme, onOpenChill }) {
+function TeenBarazaTable({ storageKey, theme, onOpenChill, primaryCircle, onTakeToCircle }) {
   const [pickedId, setPickedId] = useState(null);
   const [activeZone, setActiveZone] = useState('all');
   const [boostSent, setBoostSent] = useState(false);
@@ -369,6 +373,29 @@ function TeenBarazaTable({ storageKey, theme, onOpenChill }) {
                 </Text>
               </TouchableOpacity>
             )}
+
+            {primaryCircle && typeof onTakeToCircle === 'function' && (
+              <TouchableOpacity
+                onPress={() =>
+                  onTakeToCircle(
+                    primaryCircle,
+                    `${picked.emoji} Feeling ${picked.label.toLowerCase()} today — ${picked.reply}`
+                  )
+                }
+                activeOpacity={0.84}
+                style={[
+                  teenStyles.chillBtn,
+                  {
+                    backgroundColor: 'rgba(255,255,255,0.92)',
+                    borderColor: picked.active,
+                  },
+                ]}
+              >
+                <Text style={[teenStyles.chillBtnText, { color: picked.active }]} numberOfLines={1}>
+                  💬 Share in {primaryCircle.title} →
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </Animated.View>
       )}
@@ -385,7 +412,12 @@ function TeenBarazaTable({ storageKey, theme, onOpenChill }) {
   );
 }
 
-export const BarazaPresenceBar = ({ cohortKey = '18-24', onOpenChill }) => {
+export const BarazaPresenceBar = ({
+  cohortKey = '18-24',
+  onOpenChill,
+  primaryCircle = null,
+  onTakeToCircle = null,
+}) => {
   const { theme } = useTheme();
   const [litKeys, setLitKeys] = useState([]);
   const [activeKey, setActiveKey] = useState(null);
@@ -445,6 +477,8 @@ export const BarazaPresenceBar = ({ cohortKey = '18-24', onOpenChill }) => {
           storageKey={TEEN_STORAGE_KEY}
           theme={theme}
           onOpenChill={onOpenChill}
+          primaryCircle={primaryCircle}
+          onTakeToCircle={onTakeToCircle}
         />
       ) : (
         // ─── ADULT: Lantern Table ────────────────────────────────────────
@@ -485,7 +519,11 @@ export const BarazaPresenceBar = ({ cohortKey = '18-24', onOpenChill }) => {
                 >
                   <View style={styles.avatarWrap}>
                     <View style={[styles.avatarRing, { backgroundColor: accentBg, borderColor: isLit ? item.glowAccent : 'transparent' }]}>
-                      <Image source={item.companion.image} style={styles.avatarImg} resizeMode="cover" />
+                      <Image
+                        source={item.companion.cutoutImage || item.companion.image}
+                        style={styles.avatarImg}
+                        resizeMode="contain"
+                      />
                     </View>
                     <View style={[styles.badgeCircle, { backgroundColor: isLit ? item.glowAccent : theme.cardBg, borderColor: isLit ? item.glowBg : theme.divider }]}>
                       <Text style={styles.badgeEmoji}>{item.icon}</Text>
@@ -502,8 +540,42 @@ export const BarazaPresenceBar = ({ cohortKey = '18-24', onOpenChill }) => {
 
           {activeLantern && (
             <View style={[styles.blessingBox, { backgroundColor: activeLantern.glowBg, borderColor: activeLantern.glowBorder }]} accessibilityLiveRegion="polite">
-              <Text style={styles.blessingIcon}>{activeLantern.icon}</Text>
-              <Text style={[styles.blessingText, { color: activeLantern.glowAccent }]}>{activeLantern.blessing}</Text>
+              <View style={styles.blessingTopRow}>
+                <Text style={styles.blessingIcon}>{activeLantern.icon}</Text>
+                <Text style={[styles.blessingText, { color: activeLantern.glowAccent }]}>{activeLantern.blessing}</Text>
+              </View>
+              {( (primaryCircle && typeof onTakeToCircle === 'function') || typeof onOpenChill === 'function' ) && (
+                <View style={styles.blessingActionsRow}>
+                  {primaryCircle && typeof onTakeToCircle === 'function' && (
+                    <TouchableOpacity
+                      onPress={() => onTakeToCircle(primaryCircle, activeLantern.circlePrompt)}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.blessingActionBtn,
+                        { backgroundColor: activeLantern.glowAccent, borderColor: activeLantern.glowAccent },
+                      ]}
+                    >
+                      <Text style={[styles.blessingActionText, { color: '#FFFFFF' }]} numberOfLines={1}>
+                        Take it to {primaryCircle.title} →
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  {typeof onOpenChill === 'function' && (
+                    <TouchableOpacity
+                      onPress={() => onOpenChill('pods', activeLantern.label)}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.blessingActionBtn,
+                        { backgroundColor: 'rgba(255,255,255,0.88)', borderColor: activeLantern.glowBorder },
+                      ]}
+                    >
+                      <Text style={[styles.blessingActionText, { color: activeLantern.glowAccent }]}>
+                        Try a 2-min breath →
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
             </View>
           )}
         </>
@@ -513,274 +585,3 @@ export const BarazaPresenceBar = ({ cohortKey = '18-24', onOpenChill }) => {
 };
 
 // ─── Teen-specific styles ────────────────────────────────────────────────────
-const teenStyles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 10,
-    flexWrap: 'wrap',
-  },
-  heading: {
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: -0.2,
-  },
-  subheading: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  diceBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  diceBtnText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-  },
-  meterWrap: {
-    gap: 6,
-  },
-  meterBar: {
-    flexDirection: 'row',
-    height: 7,
-    borderRadius: 99,
-    overflow: 'hidden',
-    gap: 2,
-  },
-  meterCaption: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  zoneRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  zoneTab: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  zoneTabText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  cloud: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  vibeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 99,
-    borderWidth: 1.5,
-  },
-  vibeEmoji: {
-    fontSize: 14,
-  },
-  vibeLabel: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  vibeCount: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    marginLeft: 1,
-  },
-  replyBox: {
-    gap: 10,
-    padding: 13,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  replyTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  peerTwinText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-    textTransform: 'uppercase',
-  },
-  replyText: {
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 19,
-  },
-  boostBtn: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  boostBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  replyActionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  chillBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  chillBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  pulsePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 99,
-    borderWidth: 1,
-    alignSelf: 'flex-start',
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#8B5CF6',
-  },
-  pulseText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-});
-
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: 22,
-    padding: 18,
-    borderWidth: 1,
-    gap: 14,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  titleBlock: {
-    flex: 1,
-    minWidth: 180,
-    gap: 2,
-  },
-  question: {
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: -0.2,
-  },
-  subline: {
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  counterPill: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  counterText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-  },
-  tileRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  tile: {
-    flex: 1,
-    minWidth: 110,
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  avatarWrap: {
-    position: 'relative',
-    marginBottom: 2,
-  },
-  avatarRing: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  avatarImg: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-  },
-  badgeCircle: {
-    position: 'absolute',
-    right: -4,
-    bottom: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeEmoji: {
-    fontSize: 11,
-  },
-  tileLabel: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  tileCount: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  blessingBox: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  blessingIcon: {
-    fontSize: 18,
-  },
-  blessingText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 19,
-  },
-});

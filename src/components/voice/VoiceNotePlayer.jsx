@@ -2,8 +2,9 @@
 // Compact, theme-aware WhatsApp-style audio bubble for playing back saved voice notes.
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Audio } from 'expo-av';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { styles } from './styles/VoiceNotePlayer.styles';
+import { createAudioPlayer } from 'expo-audio';
 import { useTheme } from '../../theme/ThemeContext';
 import { formatVoiceDuration } from '../../services/voiceNoteService';
 
@@ -21,9 +22,11 @@ export const VoiceNotePlayer = ({
   const totalSec = voiceNote?.durationSec || 1;
 
   useEffect(() => {
+    setIsPlaying(false);
+    setPositionSec(0);
     return () => {
       if (soundRef.current) {
-        soundRef.current.unloadAsync().catch(() => {});
+        soundRef.current.remove();
         soundRef.current = null;
       }
     };
@@ -34,35 +37,31 @@ export const VoiceNotePlayer = ({
   const handleTogglePlay = async () => {
     try {
       if (soundRef.current) {
-        const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          if (status.isPlaying) {
-            await soundRef.current.pauseAsync();
-            setIsPlaying(false);
-          } else {
-            if (status.positionMillis >= (status.durationMillis || 0)) {
-              await soundRef.current.setPositionAsync(0);
-            }
-            await soundRef.current.playAsync();
-            setIsPlaying(true);
+        const player = soundRef.current;
+        if (player.playing) {
+          player.pause();
+          setIsPlaying(false);
+        } else {
+          if (player.isLoaded && player.currentTime >= (player.duration || 0)) {
+            await player.seekTo(0);
           }
-          return;
+          player.play();
+          setIsPlaying(true);
         }
+        return;
       }
 
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: voiceNote.uri },
-        { shouldPlay: true },
-        (status) => {
-          if (!status.isLoaded) return;
-          setPositionSec(Math.floor((status.positionMillis || 0) / 1000));
-          if (status.didJustFinish) {
-            setIsPlaying(false);
-            setPositionSec(0);
-          }
+      const player = createAudioPlayer(voiceNote.uri, { updateInterval: 500 });
+      player.addListener('playbackStatusUpdate', (status) => {
+        if (!status.isLoaded) return;
+        setPositionSec(Math.floor(status.currentTime || 0));
+        if (status.didJustFinish) {
+          setIsPlaying(false);
+          setPositionSec(0);
         }
-      );
-      soundRef.current = sound;
+      });
+      soundRef.current = player;
+      player.play();
       setIsPlaying(true);
     } catch (err) {
       console.warn('[VoiceNotePlayer] Playback error:', err);
@@ -124,64 +123,3 @@ export const VoiceNotePlayer = ({
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 14,
-    borderWidth: 1,
-    minWidth: 190,
-  },
-  containerCompact: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  playBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playIcon: {
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  trackCol: {
-    flex: 1,
-    gap: 5,
-  },
-  trackBg: {
-    height: 5,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  trackFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  labelText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  timeText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  removeBtn: {
-    padding: 4,
-  },
-  removeText: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-});

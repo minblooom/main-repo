@@ -4,6 +4,13 @@
 
 MindBloom is a compassionate, stigma-free digital mental health sanctuary crafted for youth and young adults (teens `13–17` and young adults `18+`) across Kenya, Uganda, Tanzania, Rwanda, Ethiopia, and beyond. Designed around gentle check-ins, culturally resonant companions, localized dialects (English, Kiswahili, and Sheng), strict age-cohort community isolation, and private reflective spaces, MindBloom meets young people where they are without judgment or clinical coldness.
 
+## 🔗 Repositories & Live Deployments
+
+- **Frontend Repository:** [minblooom/main-repo](https://github.com/minblooom/main-repo)
+- **Backend Repository:** [minblooom/mainrepo-backend](https://github.com/minblooom/mainrepo-backend)
+- **Live Web App (Vercel):** https://mindbloom-app-two.vercel.app
+- **Live Backend API (Render):** https://mainrepo-backend.onrender.com/api/v1/health
+
 ---
 
 ## 🌟 What MindBloom Does
@@ -37,13 +44,13 @@ MindBloom is a compassionate, stigma-free digital mental health sanctuary crafte
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Framework** | [React Native](https://reactnative.dev/) with [Expo SDK 52](https://expo.dev/) |
+| **Framework** | [React Native](https://reactnative.dev/) with [Expo SDK 57](https://expo.dev/) |
 | **Platforms** | Android, iOS, and Web (`react-native-web`) |
 | **Navigation** | React Navigation v7 (Native Stack + Bottom Tabs) |
 | **UI & Styling** | Custom Design System inspired by warm African earthy palettes (`#FAF6EF`, `#4A283D`, `#5B8A72`, `#E07A5F`) |
 | **Icons** | `lucide-react-native` & SVG vector graphics |
 | **State & Storage** | React State, Context API (`ThemeContext`, `I18nProvider`), and `@react-native-async-storage/async-storage` |
-| **Audio & Media** | `expo-av`, `expo-linear-gradient`, `expo-haptics` |
+| **Audio & Media** | `expo-audio`, `expo-linear-gradient`, `expo-haptics` |
 | **Backend Integration**| Node.js / Express REST API, Prisma ORM, Supabase PostgreSQL with PgBouncer connection pooling |
 
 ---
@@ -87,12 +94,14 @@ main-repo/
 └── package.json
 ```
 
+The Expo Audio config plugin enables microphone access for voice notes and background playback for the podcast player. Rebuild native iOS/Android apps after changing these plugin settings.
+
 ---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v18.x or v20.x recommended)
+- [Node.js](https://nodejs.org/) (20.19.4+, 22.13.0+, or 24.3.0+)
 - [npm](https://www.npmjs.com/)
 - [Expo Go](https://expo.dev/go) (iOS / Android) or a modern browser for web testing
 
@@ -119,6 +128,13 @@ main-repo/
 
 4. **Running on Physical Devices**:
    - Open Expo Go on Android or the Camera app on iOS and scan the QR code displayed in your terminal.
+   - For local API access, keep the phone and development computer on the same network and configure the API URL for that device. The default `localhost` / `10.0.2.2` addresses are intended for web/iOS simulator and Android emulator development.
+
+### Backend configuration
+
+The app uses `EXPO_PUBLIC_API_URL` for its production backend URL. Vercel and EAS are configured to use the Render API at `https://mainrepo-backend.onrender.com/api/v1` by default. Local development uses `http://localhost:5000/api/v1` on web/iOS and `http://10.0.2.2:5000/api/v1` on the Android emulator.
+
+Authentication, profile, mood check-in, arcade sync, community, and Aurora requests require the backend. Signup currently creates a session without email or phone ownership verification; password-reset OTP still depends on email delivery. Aurora's normal chat requests go through Render to Gemini when `GEMINI_API_KEY` is configured on the backend. The current message and up to 6 recent messages are sent to Google; never put the Gemini key in this frontend.
 
 ---
 
@@ -133,13 +149,21 @@ MindBloom is built for cultural comfort:
 ---
 
 ## 🛡️ Safety & Privacy First
-MindBloom is **not a replacement for emergency clinical care**. If a user indicates crisis or acute distress, discreet and supportive crisis modals surface verified, toll-free hotlines for immediate professional care. All personal journal reflections, Safe Vent posts, and community chat messages are encrypted locally using **XChaCha20-Poly1305** with a 256-bit key stored in `expo-secure-store`, and auth tokens are stored in encrypted device storage on native platforms.
+MindBloom is **not a replacement for emergency clinical care**. If a user indicates crisis or acute distress, discreet and supportive crisis modals surface local support resources. Storage and transmission vary by feature; see the data-flow notes below.
+
+### Actual data storage and AI flow
+
+- Journal text and saved Aurora conversation history are encrypted in local storage: native apps use XChaCha20-Poly1305 with a key in `expo-secure-store`; web uses AES-GCM with a non-extractable key in IndexedDB. Native voice-note audio is stored locally but is not protected by the journal encryption wrapper.
+- Aurora sends the current message and up to 6 recent messages through the backend to Google Gemini for a reply. The backend does not persist Aurora transcripts in the account database; Google's processing and retention follow its applicable API terms.
+- Account/profile preferences, mood check-ins, community messages/posts, and some game progress are stored by backend services. They are not end-to-end encrypted by MindBloom.
+- Web speech dictation uses the browser's speech-recognition service and may process audio outside MindBloom. Web auth tokens use browser AsyncStorage and are readable by same-origin JavaScript; native tokens use SecureStore.
+- The web journal export is unencrypted plain text and excludes voice notes. Full account export, in-app account deletion, and cache-clearing controls are not currently implemented.
 
 ---
 
 ## 🌐 External APIs & Endpoints Used
 
-MindBloom integrates external public APIs with `AbortController` timeouts and graceful offline fallbacks:
+Some features use external services. Availability and responses depend on those providers; offline fallbacks are feature-specific and do not guarantee that every network-backed feature works offline.
 
 1. **Open-Meteo Weather API** (Ambient Weather & Hydration Prompts — [weatherService.js](src/services/weatherService.js))
    - `GET https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=auto`
@@ -149,11 +173,17 @@ MindBloom integrates external public APIs with `AbortController` timeouts and gr
    - `GET https://api.theholisticcare.com/v1/mindfulness-games/feelings-detective`
 3. **Quotable API** (Post-Game Reflection Prompts — [arcadeApiService.js](src/services/arcadeApiService.js))
    - `GET https://api.quotable.io/random?tags=wisdom|mindfulness`
-4. **MindBloom Backend REST API** (Auth, Profile, Mood Telemetry, Arcade Checkpoints, Community Small Wins)
-   - Base URL: `http://localhost:5000/api/v1` (or `http://10.0.2.2:5000/api/v1` on Android emulator)
+4. **MindBloom Backend REST API** (Auth, Profile, Mood Check-Ins, Arcade, Community, Aurora)
+   - Production: `https://mainrepo-backend.onrender.com/api/v1` (override with `EXPO_PUBLIC_API_URL`)
+   - Local web/iOS: `http://localhost:5000/api/v1`
+   - Local Android emulator: `http://10.0.2.2:5000/api/v1`
 
 ---
 
-## 🧩 Challenges & Known Bugs
+## Validation notes and limitations
 
-- **Challenges / Known Bugs:** No unresolved challenges or known bugs at this stage. External API requests use bounded timeouts and automatic offline fallbacks so the app remains responsive even without connectivity.
+- Run `npx expo export --platform web` to verify that Metro can bundle the web app. This checks bundling/syntax, not every runtime flow.
+- This frontend is JavaScript/JSX; it currently has no TypeScript project config or installed ESLint dependency, so the existing `typecheck` and `lint` scripts are not usable static checks.
+- A successful bundle export does not prove that authenticated backend flows, external providers, or every screen have been exercised end to end.
+- The `expo-audio` plugin configures microphone access and background playback. Changes to native plugin settings require a new native build; recording and playback still need verification on physical iOS and Android devices.
+- Do not treat this README or automated checks as confirmation that every feature is complete. Test the actual deployed app and review provider configuration and logs for network-backed features.
