@@ -18,7 +18,7 @@ export class AuthService {
     });
 
     if (res.data?.success && res.data?.data) {
-      await this.saveSession(res.data.data);
+      if (res.data.data.accessToken) await this.saveSession(res.data.data);
       return res.data.data;
     }
     throw new Error(res.data?.message || 'Registration failed');
@@ -41,11 +41,29 @@ export class AuthService {
   }
 
   /**
+   * Login or register with Google OAuth token
+   */
+  static async googleAuth({ idToken, accessToken, ageBand }) {
+    const res = await apiClient.post('/auth/google', {
+      idToken,
+      accessToken,
+      ageBand,
+    });
+
+    if (res.data?.success && res.data?.data) {
+      await this.saveSession(res.data.data);
+      return res.data.data;
+    }
+    throw new Error(res.data?.message || 'Google Sign-In failed');
+  }
+
+  /**
    * Request a 6-digit OTP for contact verification or password reset
    */
   static async sendOtp({ contact, purpose = 'VERIFY_CONTACT' }) {
     const res = await apiClient.post('/auth/send-otp', { contact, purpose });
-    return res.data?.data || { sent: true };
+    if (res.data?.success && res.data?.data) return res.data.data;
+    throw new Error(res.data?.message || 'Could not send verification code.');
   }
 
   /**
@@ -53,7 +71,13 @@ export class AuthService {
    */
   static async verifyOtp({ contact, code, purpose = 'VERIFY_CONTACT' }) {
     const res = await apiClient.post('/auth/verify-otp', { contact, code, purpose });
-    return res.data?.data || { verified: true };
+    if (res.data?.success && res.data?.data) {
+      if (purpose === 'VERIFY_CONTACT' && res.data.data.accessToken) {
+        await this.saveSession(res.data.data);
+      }
+      return res.data.data;
+    }
+    throw new Error(res.data?.message || 'Could not verify the code.');
   }
 
   /**

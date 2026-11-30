@@ -2,20 +2,20 @@
 // Aurora AI Companion — Vent, Reflect, or Guide with distress detection,
 // evidence-based coping pivots, before/after intensity check-ins, and Crisis Shield.
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   FlatList,
-  StyleSheet,
   SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { styles } from './styles/AuroraScreen.styles';
 import { ArrowUp, Mic, RotateCcw, ShieldAlert, Sparkles, X } from 'lucide-react-native';
 import { useTheme } from '../../theme/ThemeContext';
 import { useI18n } from '../../services/i18n';
@@ -52,12 +52,6 @@ const MODE_CONFIG = {
     desc: 'Actionable CBT reframing & nervous system steps',
     placeholder: 'What challenge would you like guidance on?',
   },
-};
-
-const MODE_RESPONSE_STYLE = {
-  vent: 'Validate first, no heavy fixing unless user asks, and end with one gentle check-in question.',
-  reflect: 'Use curiosity and self-inquiry prompts, mirror patterns, and ask reflective questions.',
-  guide: 'Give a clear 3-step practical plan with direct action language and a follow-up checkpoint.',
 };
 
 const ADULT_STARTER_PROMPTS = [
@@ -290,7 +284,10 @@ const inferSuggestedSupport = (text, avoidedMethods = []) => {
   ];
 
   const matched = candidates.find((c) => c.pattern.test(normalized));
-  if (matched && !avoidedMethods.includes(matched.method)) {
+  if (!matched) {
+    return {};
+  }
+  if (!avoidedMethods.includes(matched.method)) {
     return matched;
   }
 
@@ -514,6 +511,8 @@ export const AuroraContent = ({
 
   const [mode, setMode] = useState('reflect');
   const [messages, setMessages] = useState([makeGreetingMsg()]);
+  const [historyReady, setHistoryReady] = useState(false);
+  const [storageError, setStorageError] = useState('');
   const [userPrefs, setUserPrefs] = useState({
     ageBand: '18-24',
     nickname: userName || 'Friend',
@@ -526,6 +525,7 @@ export const AuroraContent = ({
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [sendError, setSendError] = useState('');
   const [crisisVisible, setCrisisVisible] = useState(false);
   const [failedMethods, setFailedMethods] = useState([]);
   const [intensityRating, setIntensityRating] = useState(null);
@@ -534,10 +534,14 @@ export const AuroraContent = ({
 
   const flatListRef = useRef(null);
   const dictationRef = useRef(null);
+  const historySaveQueueRef = useRef(Promise.resolve());
+  const skipNextHistorySaveRef = useRef(false);
   const speechSupported = isSpeechRecognitionSupported();
 
   useEffect(() => {
     let active = true;
+    setHistoryReady(false);
+    setStorageError('');
     (async () => {
       try {
         const [prefs, savedRaw] = await Promise.all([
@@ -549,7 +553,7 @@ export const AuroraContent = ({
           setUserPrefs({
             ageBand: normalizeAgeBand(prefs.ageBand || prefs.ageGroup || prefs.age),
             nickname: prefs.nickname || userName || 'Friend',
-            focusAreas: Array.isArray(prefs.focusAreas) && prefs.focusAreas.length > 0 ? prefs.focusAreas : ['wellness'],
+            focusAreas: Array.isArray(prefs.focusAreas) ? prefs.focusAreas : ['wellness'],
             language: prefs.language || 'en',
           });
         }
@@ -565,7 +569,13 @@ export const AuroraContent = ({
             setIntensityLog(parsed.intensityLog);
           }
         }
-      } catch {}
+        setHistoryReady(true);
+      } catch (error) {
+        console.warn('Could not load encrypted Aurora history:', error);
+        if (active) {
+          setStorageError('Secure chat storage is unavailable. Aurora history cannot be loaded or saved on this device.');
+        }
+      }
     })();
     return () => {
       active = false;
@@ -578,23 +588,54 @@ export const AuroraContent = ({
   }, [userName]);
 
   useEffect(() => {
-    encryptedStorage
-      .setItem(
-        AURORA_STORAGE_KEY,
-        JSON.stringify({
-          messages: messages.slice(-40),
-          failedMethods,
-          intensityLog: intensityLog.slice(-20),
-        })
-      )
-      .catch(() => {});
-  }, [messages, failedMethods, intensityLog]);
+    if (!historyReady) return undefined;
+    if (skipNextHistorySaveRef.current) {
+      skipNextHistorySaveRef.current = false;
+      return undefined;
+    }
+
+    let active = true;
+    const saveHistory = historySaveQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        const saved = await encryptedStorage.setItem(
+          AURORA_STORAGE_KEY,
+          JSON.stringify({
+            messages: messages.slice(-40),
+            failedMethods,
+            intensityLog: intensityLog.slice(-20),
+          }),
+        );
+        if (active) {
+          setStorageError(saved ? '' : 'Aurora could not save this conversation securely on your device.');
+        }
+      });
+    historySaveQueueRef.current = saveHistory;
+    saveHistory.catch((error) => {
+      console.warn('Could not save encrypted Aurora history:', error);
+      if (active) setStorageError('Aurora could not save this conversation securely on your device.');
+    });
+    return () => {
+      active = false;
+    };
+  }, [messages, failedMethods, intensityLog, historyReady]);
 
   const handleClearChat = async () => {
+    if (!historyReady || loading) return;
+
+    skipNextHistorySaveRef.current = true;
     setMessages([makeGreetingMsg()]);
     setFailedMethods([]);
+    setIntensityLog([]);
     setActiveCheckIn(null);
-    await encryptedStorage.removeItem(AURORA_STORAGE_KEY).catch(() => {});
+    const clearHistory = historySaveQueueRef.current
+      .catch(() => {})
+      .then(() => encryptedStorage.removeItem(AURORA_STORAGE_KEY));
+    historySaveQueueRef.current = clearHistory.catch(() => {});
+    const removed = await clearHistory;
+    if (!removed) {
+      setStorageError('Aurora could not clear the saved conversation from this device.');
+    }
   };
 
   const toggleDictation = () => {
@@ -636,26 +677,6 @@ export const AuroraContent = ({
 
   const starterPrompts =
     userPrefs.ageBand === '13-17' ? TEEN_STARTER_PROMPTS : ADULT_STARTER_PROMPTS;
-
-  const rollingSummary = useMemo(() => {
-    const recentUserMessages = messages
-      .filter((m) => m.role === 'user')
-      .slice(-2)
-      .map((m) => m.content);
-    const focusText =
-      recentUserMessages.length > 0
-        ? recentUserMessages[recentUserMessages.length - 1]
-        : 'No specific stressor shared yet.';
-    const failedText =
-      failedMethods.length > 0
-        ? failedMethods.map((m) => METHOD_LABELS[m]).join(', ')
-        : 'None flagged yet';
-    const lastResult = intensityLog[intensityLog.length - 1];
-    const progressText = lastResult
-      ? `${METHOD_LABELS[lastResult.method || 'movement-reset']}: ${lastResult.before} -> ${lastResult.after}`
-      : 'No before/after score yet';
-    return { focusText, failedText, progressText };
-  }, [messages, failedMethods, intensityLog]);
 
   const handleNotHelpfulFeedback = (message) => {
     if (message.role !== 'assistant') return;
@@ -716,6 +737,7 @@ export const AuroraContent = ({
 
   const handleInputChange = (text) => {
     setInput(text);
+    setSendError('');
     const safety = analyzeTextSafety(text);
     if (safety.isCritical) {
       setCrisisVisible(true);
@@ -752,6 +774,7 @@ export const AuroraContent = ({
 
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setSendError('');
     setLoading(true);
 
     const distressProfile = detectDistressProfile(text);
@@ -798,22 +821,15 @@ export const AuroraContent = ({
     }
 
     try {
-      const response = await apiClient.post('/aurora', {
-        message: text,
-        mode: currentMode,
-        modeDirective: MODE_RESPONSE_STYLE[currentMode],
-        history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-        userProfile: {
-          name: userPrefs.nickname || userName || 'Friend',
-          ageBand: userPrefs.ageBand,
-          primaryIssue: userPrefs.focusAreas[0] || 'wellness',
-          focusAreas: userPrefs.focusAreas,
-          language: userPrefs.language,
+      const response = await apiClient.post(
+        '/aurora',
+        {
+          message: text,
+          mode: currentMode,
+          history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
         },
-        intensity: intensityRating,
-        failedMethods,
-        summary: rollingSummary,
-      });
+        { timeout: 30000 }
+      );
 
       const reply = normalizeAuroraReply({
         apiReply: response.data?.reply || response.data?.data?.reply,
@@ -855,32 +871,22 @@ export const AuroraContent = ({
           before: intensityRating,
         });
       }
-    } catch {
-      const fallbackReply = normalizeAuroraReply({
-        text,
-        mode: currentMode,
-        profile: distressProfile,
-        recentAssistantMessages,
-      });
-      const suggestedByContent = inferSuggestedSupport(`${text} ${fallbackReply}`, failedMethods);
-      const fallbackMsg = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: fallbackReply,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        emotion: '🌸',
-        suggestedTool: suggestedByContent.suggestedTool,
-        suggestedTab: suggestedByContent.suggestedTab,
-        suggestedMethod: suggestedByContent.method,
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
-      if (fallbackMsg.suggestedMethod && intensityRating !== null) {
-        setActiveCheckIn({
-          sourceMessageId: fallbackMsg.id,
-          method: fallbackMsg.suggestedMethod,
-          before: intensityRating,
-        });
+    } catch (error) {
+      const errorCode = error?.response?.data?.error?.code;
+      const status = error?.response?.status;
+      if (errorCode === 'AI_NOT_CONFIGURED') {
+        setSendError(
+          "Aurora's AI service isn't connected yet. The app owner needs to add a Gemini API key to the backend's Render environment."
+        );
+      } else if (status === 401) {
+        setSendError('Your session has expired. Please sign in again, then retry your message.');
+      } else if (errorCode?.startsWith('AI_')) {
+        setSendError("Aurora couldn't get an AI reply just now. Please try again shortly.");
+      } else {
+        setSendError("Aurora couldn't reach the app's AI service. Check your connection and try again.");
       }
+      setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
+      setInput(text);
     } finally {
       setLoading(false);
     }
@@ -936,10 +942,12 @@ export const AuroraContent = ({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {messages.length > 1 && (
               <TouchableOpacity
-                style={[styles.headerIconButton, { padding: 6 }]}
+                style={[styles.headerIconButton, { padding: 6, opacity: !historyReady || loading ? 0.5 : 1 }]}
                 onPress={handleClearChat}
+                disabled={!historyReady || loading}
                 accessibilityRole="button"
                 accessibilityLabel="Clear Aurora chat"
+                accessibilityState={{ disabled: !historyReady || loading }}
                 activeOpacity={0.75}
               >
                 <RotateCcw size={16} color={textSec} />
@@ -983,6 +991,18 @@ export const AuroraContent = ({
           </View>
           <Text style={[styles.modeSubtitle, { color: textMuted }]}>{MODE_CONFIG[mode].desc}</Text>
         </View>
+
+        <View style={[styles.privacyNotice, { backgroundColor: cardBg, borderColor: borderCol }]}>
+          <Text style={[styles.privacyNoticeTitle, { color: textPrim }]}>Your privacy</Text>
+          <Text style={[styles.privacyNoticeText, { color: textSec }]}>
+            History is encrypted on this device. Aurora sends your message and up to 6 recent messages to Google Gemini through MindBloom’s server; MindBloom does not save chat transcripts to your account. Google's API terms govern its processing.
+          </Text>
+        </View>
+        {storageError ? (
+          <Text style={styles.storageWarning} accessibilityRole="alert">
+            {storageError}
+          </Text>
+        ) : null}
 
         {/* Compact Distress Intensity Toggle */}
         <View style={[styles.intensityCard, { backgroundColor: cardBg, borderColor: borderCol }]}>
@@ -1104,7 +1124,7 @@ export const AuroraContent = ({
                     </TouchableOpacity>
                   )}
 
-                  {!isUser && item.id !== '1' && (
+                  {!isUser && item.id !== '1' && (item.suggestedMethod || item.suggestedTool) && (
                     <TouchableOpacity
                       style={styles.notHelpfulBtn}
                       onPress={() => handleNotHelpfulFeedback(item)}
@@ -1150,6 +1170,17 @@ export const AuroraContent = ({
         {Boolean(dictationNotice) && (
           <Text style={[styles.dictationNoticeText, { color: textMuted }]}>
             {dictationNotice}
+          </Text>
+        )}
+        {Boolean(sendError) && (
+          <Text
+            style={[
+              styles.sendErrorText,
+              { color: isDark ? '#FFB4AB' : '#B3261E' },
+            ]}
+            accessibilityRole="alert"
+          >
+            {sendError}
           </Text>
         )}
 
@@ -1236,320 +1267,3 @@ export const AuroraScreen = ({ navigation, route }) => {
     </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  centerOuter: {
-    flex: 1,
-    width: '100%',
-    minHeight: 0,
-  },
-  centerContainer: {
-    flex: 1,
-    width: '100%',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    minHeight: 0,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 22,
-    borderWidth: 1,
-    marginBottom: 8,
-  },
-  headerIconButton: {
-    padding: 6,
-  },
-  headerTitleCol: {
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 2.5,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 2,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  shieldBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FFEBEE',
-    borderWidth: 1,
-    borderColor: '#EF9A9A',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  micBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 6,
-  },
-  microToolBox: {
-    marginTop: 10,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 8,
-  },
-  microToolRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  microToolTitle: {
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-  microToolSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  microToolBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 99,
-  },
-  microToolBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  groundingChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  groundingChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  groundingChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  modeBanner: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 8,
-    marginBottom: 8,
-  },
-  modeTabsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-  },
-  modeTabPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    gap: 5,
-  },
-  modeEmoji: {
-    fontSize: 13,
-  },
-  modeTabText: {
-    fontSize: 12.5,
-  },
-  modeSubtitle: {
-    fontSize: 11,
-    fontWeight: '500',
-    marginTop: 6,
-    textAlign: 'center',
-  },
-  intensityCard: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
-  intensityTitle: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  intensityValue: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  intensityRow: {
-    gap: 6,
-    paddingRight: 6,
-  },
-  intensityChip: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  intensityChipText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  checkInCard: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
-  },
-  checkInTitle: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    marginBottom: 3,
-  },
-  checkInSubtitle: {
-    fontSize: 11.5,
-    marginBottom: 8,
-  },
-  starterContainer: {
-    marginVertical: 4,
-  },
-  starterHeader: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 6,
-    marginLeft: 4,
-  },
-  starterScroll: {
-    gap: 8,
-    paddingHorizontal: 2,
-  },
-  starterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 18,
-    borderWidth: 1,
-  },
-  starterText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  messageListContainer: {
-    flex: 1,
-    minHeight: 0,
-  },
-  messageList: {
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-    paddingVertical: 12,
-    paddingBottom: 14,
-  },
-  dictationNoticeText: {
-    fontSize: 11.5,
-    textAlign: 'center',
-    marginBottom: 6,
-    paddingHorizontal: 12,
-  },
-  bubbleContainer: {
-    marginBottom: 10,
-    maxWidth: '84%',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 6,
-  },
-  userContainer: {
-    alignSelf: 'flex-end',
-  },
-  aiContainer: {
-    alignSelf: 'flex-start',
-  },
-  emotionBadge: {
-    marginBottom: 4,
-  },
-  bubble: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 20,
-  },
-  messageText: {
-    fontSize: 14,
-    lineHeight: 21,
-  },
-  toolSuggestionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(217, 107, 67, 0.12)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    marginTop: 8,
-    gap: 4,
-    alignSelf: 'flex-start',
-  },
-  toolSuggestionText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#D96B43',
-  },
-  notHelpfulBtn: {
-    alignSelf: 'flex-start',
-    marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: 'rgba(25, 118, 210, 0.12)',
-  },
-  notHelpfulBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#1976D2',
-  },
-  timeText: {
-    fontSize: 10,
-    alignSelf: 'flex-end',
-    marginTop: 4,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 28,
-    borderWidth: 1,
-    gap: 8,
-  },
-  textInput: {
-    flex: 1,
-    minHeight: 40,
-    maxHeight: 40,
-    paddingHorizontal: 6,
-    fontSize: 14,
-  },
-  sendBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});

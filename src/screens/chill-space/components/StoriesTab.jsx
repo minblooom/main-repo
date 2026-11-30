@@ -15,6 +15,7 @@ import { COMPANION_MAP } from '../../../constants/companions';
 import { chillLibraryStorage } from '../../../services/chillLibraryStorage';
 import { featuredStory } from '../chillData';
 import { styles } from '../styles/ChillScreen.styles';
+import { ShareToCircleModal } from '../../../components/modals/ShareToCircleModal';
 
 const STORY_CATEGORIES = [
   { id: 'for_you', label: '🌿 For You' },
@@ -67,12 +68,14 @@ export const StoriesTab = ({
   const [excerpt, setExcerpt] = useState('');
   const [selectedTagObj, setSelectedTagObj] = useState(tagOptions[0]);
   const [errorMsg, setErrorMsg] = useState('');
+  const [submittingStory, setSubmittingStory] = useState(false);
 
   // Cute centered Reader Popup state (handles featured story, community story, or external essay)
   const [readingItem, setReadingItem] = useState(null); // { type: 'featured' | 'story' | 'article', data }
   const [fullArticleBody, setFullArticleBody] = useState('');
   const [loadingFullArticle, setLoadingFullArticle] = useState(false);
   const [reflectionText, setReflectionText] = useState('');
+  const [shareCircleStory, setShareCircleStory] = useState(null);
 
   // Fetch multi-source wellness articles (DEV.to + Wikipedia REST + Search) with pagination
   async function fetchArticlesPage(pageNum = 1, append = false) {
@@ -283,17 +286,25 @@ export const StoriesTab = ({
     return stories.filter((s) => s.category === selectedCategory);
   }, [stories, selectedCategory, userFocusAreas]);
 
-  function handleSubmit() {
-    if (title.trim() === '' || excerpt.trim() === '') {
-      setErrorMsg('Please add both a headline and your reflection.');
+  async function handleSubmit() {
+    if (submittingStory) return;
+    if (title.trim().length < 3 || excerpt.trim().length < 10) {
+      setErrorMsg('Please add a headline (3+ chars) and reflection (10+ chars).');
       return;
     }
 
-    onAddStory(title.trim(), excerpt.trim(), selectedTagObj.label, selectedTagObj.category);
-    setTitle('');
-    setExcerpt('');
+    setSubmittingStory(true);
     setErrorMsg('');
-    setShowForm(false);
+    try {
+      await onAddStory(title.trim(), excerpt.trim(), selectedTagObj.label, selectedTagObj.category);
+      setTitle('');
+      setExcerpt('');
+      setShowForm(false);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not share story right now. Please check your text and try again.');
+    } finally {
+      setSubmittingStory(false);
+    }
   }
 
   function handleSendReflection() {
@@ -565,9 +576,14 @@ export const StoriesTab = ({
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity onPress={() => onToggleSave(story.id)}>
-                <Text style={styles.actionText}>{story.isSaved ? '🔖 Saved' : '🏷️ Save'}</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <TouchableOpacity onPress={() => setShareCircleStory(story)}>
+                  <Text style={[styles.actionText, { color: theme?.accent || '#42213D' }]}>💬 Circle</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => onToggleSave(story.id)}>
+                  <Text style={styles.actionText}>{story.isSaved ? '🔖 Saved' : '🏷️ Save'}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         );
@@ -841,6 +857,13 @@ export const StoriesTab = ({
           </View>
         </View>
       </Modal>
+
+      <ShareToCircleModal
+        visible={!!shareCircleStory}
+        type="story"
+        item={shareCircleStory}
+        onClose={() => setShareCircleStory(null)}
+      />
     </View>
   );
 };

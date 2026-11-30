@@ -2,18 +2,6 @@
 // MindBloom Account Creation Screen
 // Wired to AuthService.register() — creates real account then flows to onboarding
 
-// src/screens/auth/SignupScreen.jsx
-// MindBloom Account Creation Screen
-// Wired to AuthService.register() — creates real account then flows to onboarding
-
-// src/screens/auth/SignupScreen.jsx
-// MindBloom Account Creation Screen
-// Wired to AuthService.register() — creates real account then flows to onboarding
-
-// src/screens/auth/SignupScreen.jsx
-// MindBloom Account Creation Screen
-// Wired to AuthService.register() — creates real account then flows to onboarding
-
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -29,12 +17,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authStyles as s } from './authStyles';
+import { PASSWORD_RULES, validateStrongPassword } from '../../utils/passwordRules';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { onboardingStorage } from '../../services/onboardingStorage';
 import { LegalModal } from '../legal/LegalScreen';
-import { VerifyOtpModal } from './VerifyOtpModal';
 import { AuthService } from '../../core/api/authService';
 import { useI18n } from '../../services/i18n';
+import { showAlert } from '../../utils/alert';
 
 export const SignupScreen = ({ navigation }) => {
   const { isDesktop, isTablet } = useResponsiveLayout();
@@ -50,9 +39,6 @@ export const SignupScreen = ({ navigation }) => {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState(null); // 'terms' | 'privacy' | 'disclaimer' | null
-  const [otpModalVisible, setOtpModalVisible] = useState(false);
-  const [otpContact, setOtpContact] = useState('');
-  const [otpDevCode, setOtpDevCode] = useState('');
 
   const floatAnim = useRef(new Animated.Value(0)).current;
 
@@ -74,10 +60,9 @@ export const SignupScreen = ({ navigation }) => {
   }, []);
 
   const handleUrgentSupport = () => {
-    Alert.alert(
+    showAlert(
       'Urgent Support',
-      'If you need immediate help, reach out to the Kenya Red Cross Hotline at 1199 or Befrienders Kenya at +254 722 178 177. You are not alone.',
-      [{ text: 'Understood', style: 'default' }]
+      'If you need immediate help, reach out to the Kenya Red Cross Hotline at 1199 or Befrienders Kenya at +254 722 178 177. You are not alone.'
     );
   };
 
@@ -123,10 +108,9 @@ export const SignupScreen = ({ navigation }) => {
       }
     }
 
-    if (!p) {
-      errs.password = 'Please create a password.';
-    } else if (p.length < 6) {
-      errs.password = 'Password must be at least 6 characters.';
+    const passwordErr = validateStrongPassword(p);
+    if (passwordErr) {
+      errs.password = passwordErr;
     }
 
     if (!cp) {
@@ -150,7 +134,7 @@ export const SignupScreen = ({ navigation }) => {
 
     setLoading(true);
     try {
-     await AuthService.register({
+      await AuthService.register({
         nickname: name,
         contact: contactVal,
         password,
@@ -158,21 +142,7 @@ export const SignupScreen = ({ navigation }) => {
 
       await onboardingStorage.setOnboardingCompleted(false);
       await onboardingStorage.savePreferences({ nickname: name, contact: contactVal });
-
-      let devCode = '';
-      try {
-        const otpRes = await AuthService.sendOtp({
-          contact: contactVal,
-          purpose: 'VERIFY_CONTACT',
-        });
-        if (otpRes?.devCode) devCode = otpRes.devCode;
-      } catch {
-        // Non-blocking if OTP email service is temporarily unavailable
-      }
-
-      setOtpContact(contactVal);
-      setOtpDevCode(devCode);
-      setOtpModalVisible(true);
+      if (navigation) navigation.replace('GentleHello');
     } catch (backendErr) {
       const status = backendErr?.response?.status;
       const code = backendErr?.response?.data?.error?.code;
@@ -362,7 +332,7 @@ export const SignupScreen = ({ navigation }) => {
                         setPassword(text);
                         if (submitted) setErrors(validateForm(undefined, undefined, text, undefined));
                       }}
-                      placeholder="At least 6 characters"
+                      placeholder="8+ chars, upper, lower, number & symbol"
                       placeholderTextColor="#76648E"
                       secureTextEntry={!showPassword}
                       editable={!loading}
@@ -374,6 +344,21 @@ export const SignupScreen = ({ navigation }) => {
                       <Text style={s.showBtnText}>{showPassword ? 'Hide' : 'Show'}</Text>
                     </TouchableOpacity>
                   </View>
+                  {password.length > 0 && (
+                    <View style={{ marginTop: 6, gap: 2 }}>
+                      {PASSWORD_RULES.map((rule) => {
+                        const met = rule.test(password);
+                        return (
+                          <Text
+                            key={rule.id}
+                            style={[s.helperText, { color: met ? '#2D7A4F' : '#8A769E', marginTop: 0 }]}
+                          >
+                            {met ? '✓' : '○'} {rule.label}
+                          </Text>
+                        );
+                      })}
+                    </View>
+                  )}
                   {submitted && errors.password ? (
                     <Text style={s.errorText}>{errors.password}</Text>
                   ) : (
@@ -423,6 +408,7 @@ export const SignupScreen = ({ navigation }) => {
                     <Text style={s.primaryBtnText}>Create my space →</Text>
                   )}
                 </TouchableOpacity>
+
 
                 {/* Sign-in Switch Link */}
                 <TouchableOpacity
@@ -479,19 +465,6 @@ export const SignupScreen = ({ navigation }) => {
         onClose={() => setLegalModalTab(null)}
       />
 
-      {/* Cute 6-Digit OTP Verification Popup */}
-      <VerifyOtpModal
-        visible={otpModalVisible}
-        contact={otpContact}
-        initialDevCode={otpDevCode}
-        onVerified={() => {
-          setOtpModalVisible(false);
-          if (navigation) {
-            navigation.replace('GentleHello');
-          }
-        }}
-        onClose={() => setOtpModalVisible(false)}
-      />
     </SafeAreaView>
   );
 };

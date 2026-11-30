@@ -2,7 +2,8 @@
 // MindBloom Community Baraza Hub — modular orchestrator
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, ScrollView, StyleSheet, SafeAreaView } from 'react-native';
+import { View, ScrollView, SafeAreaView } from 'react-native';
+import { styles } from './styles/CommunityScreen.styles';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../theme/ThemeContext';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
@@ -56,6 +57,7 @@ export const CommunityScreen = ({ navigation, route }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [circleLastMessages, setCircleLastMessages] = useState({});
   const [selectedCircle, setSelectedCircle] = useState(null);
+  const [circleDraftText, setCircleDraftText] = useState('');
   const [activeModal, setActiveModal] = useState(null); // 'small_wins' | 'vent_box' | null
   const { joinedCircleIds, hydrate } = useCommunityStore();
   const [userProfile, setUserProfile] = useState({
@@ -225,7 +227,11 @@ export const CommunityScreen = ({ navigation, route }) => {
             <BarazaGroupChatView
               circle={selectedCircle}
               userAgeBand={userAgeBand}
-              onBack={() => setSelectedCircle(null)}
+              initialDraft={circleDraftText}
+              onBack={() => {
+                setCircleDraftText('');
+                setSelectedCircle(null);
+              }}
             />
           ) : (
             <ScrollView
@@ -255,6 +261,11 @@ export const CommunityScreen = ({ navigation, route }) => {
 
                     <BarazaPresenceBar
                       cohortKey={userAgeBand}
+                      primaryCircle={primaryMatch}
+                      onTakeToCircle={(circle, draft) => {
+                        setCircleDraftText(draft || '');
+                        handleSelectCircle(circle);
+                      }}
                       onOpenChill={(initialTab, vibeLabel) =>
                         navigation.navigate('Chill', { initialTab, vibeLabel })
                       }
@@ -305,6 +316,11 @@ export const CommunityScreen = ({ navigation, route }) => {
                     <View style={{ marginTop: 24 }}>
                       <BarazaPresenceBar
                       cohortKey={userAgeBand}
+                      primaryCircle={primaryMatch}
+                      onTakeToCircle={(circle, draft) => {
+                        setCircleDraftText(draft || '');
+                        handleSelectCircle(circle);
+                      }}
                       onOpenChill={(initialTab, vibeLabel) =>
                         navigation.navigate('Chill', { initialTab, vibeLabel })
                       }
@@ -350,14 +366,3 @@ export const CommunityScreen = ({ navigation, route }) => {
     </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  rootContainer: { flex: 1, flexDirection: 'row' },
-  mainContent: { flex: 1 },
-  scrollContainer: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 110 },
-  scrollContainerWide: { paddingHorizontal: 36, paddingTop: 32, paddingBottom: 60 },
-  maxWrapper: { width: '100%' },
-  maxWrapperWide: { maxWidth: 820, alignSelf: 'center' },
-});
-

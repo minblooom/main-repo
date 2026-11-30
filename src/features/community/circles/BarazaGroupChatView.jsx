@@ -13,13 +13,16 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  StyleSheet,
   KeyboardAvoidingView,
   Platform,
   Modal,
   Alert,
+  Dimensions,
 } from 'react-native';
-import { Mic, MoreHorizontal, Send } from 'lucide-react-native';
+import { styles } from './styles/BarazaGroupChatView.styles';
+import { Mic, MoreHorizontal, Send, Sparkles } from 'lucide-react-native';
+import { initialMemes, initialStories, GUIDED_MEDITATIONS } from '../../../screens/chill-space/chillData';
+import { formatChillShareText } from '../../../components/modals/ShareToCircleModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiClient, AUTH_STORAGE_KEYS } from '../../../core/api/client';
 import { AuthService } from '../../../core/api/authService';
@@ -50,7 +53,7 @@ function formatTimestamp(date = new Date()) {
   return `${formattedHours}:${formattedMinutes} ${ampm}`;
 }
 
-export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
+export const BarazaGroupChatView = ({ circle, userAgeBand, initialDraft = '', onBack }) => {
   const { theme } = useTheme();
   const { countryData } = useI18n();
   const circleId = circle?.id || 'campus_grounding';
@@ -89,8 +92,14 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
   const isJoined = joinedCircleIds.includes(circleId);
 
   const [messages, setMessages] = useState([]);
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(initialDraft || '');
   const [draftVoiceNote, setDraftVoiceNote] = useState(null);
+
+  useEffect(() => {
+    if (initialDraft) {
+      setInputText(initialDraft);
+    }
+  }, [initialDraft]);
   const [replyingTo, setReplyingTo] = useState(null);
   const [editingMsgId, setEditingMsgId] = useState(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -99,7 +108,21 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
   const [showCircleInfo, setShowCircleInfo] = useState(false);
   const [showHelplineNudge, setShowHelplineNudge] = useState(false);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null);
+  const [activeMsgAnchor, setActiveMsgAnchor] = useState(null);
+  const [showChillAttach, setShowChillAttach] = useState(false);
+  const [chillAttachTab, setChillAttachTab] = useState('memes'); // 'memes' | 'stories' | 'podcasts'
   const [isRecording, setIsRecording] = useState(false);
+
+  const openMsgMenu = (msg, evt) => {
+    const pageX = evt?.nativeEvent?.pageX;
+    const pageY = evt?.nativeEvent?.pageY;
+    if (typeof pageX === 'number' && typeof pageY === 'number') {
+      setActiveMsgAnchor({ x: pageX, y: pageY });
+    } else {
+      setActiveMsgAnchor(null);
+    }
+    setActiveMsgMenu(msg);
+  };
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isDictating, setIsDictating] = useState(false);
 
@@ -410,14 +433,14 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
       } catch {}
     };
     if (Platform.OS === 'web') {
-      if (window.confirm('Let go of this message?')) {
+      if (window.confirm('Delete this message?')) {
         doDelete();
       }
       return;
     }
-    Alert.alert('Let Go of Message', 'Gently remove this message from the circle?', [
-      { text: 'Keep it', style: 'cancel' },
-      { text: 'Let go', style: 'destructive', onPress: doDelete },
+    Alert.alert('Delete Message', 'Delete this message from the circle?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: doDelete },
     ]);
   };
 
@@ -497,7 +520,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
               <View style={styles.circleStatusRow}>
                 <View style={styles.onlineDot} />
                 <Text style={[styles.onlineStatusText, { color: '#16A34A' }]}>
-                  Cohort: {circle.ageGroup || '18-24'} • Tap for circle info
+                  Peer Sanctuary • Tap for circle info
                 </Text>
               </View>
             </View>
@@ -612,7 +635,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
                       <View style={styles.myBubbleRow}>
                         <TouchableOpacity
                           activeOpacity={0.92}
-                          onLongPress={() => setActiveMsgMenu(item)}
+                          onLongPress={(e) => openMsgMenu(item, e)}
                           style={[styles.myBubble, { backgroundColor: theme.accent }]}
                         >
                           <View style={styles.bubbleTopMenuRow}>
@@ -625,7 +648,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
                               )}
                             </View>
                             <TouchableOpacity
-                              onPress={() => setActiveMsgMenu(item)}
+                              onPress={(e) => openMsgMenu(item, e)}
                               style={styles.bubbleMenuIconBtn}
                               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                               activeOpacity={0.7}
@@ -670,7 +693,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
                             {item.time}
                           </Text>
                           <TouchableOpacity
-                            onPress={() => setActiveMsgMenu(item)}
+                            onPress={(e) => openMsgMenu(item, e)}
                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             activeOpacity={0.7}
                           >
@@ -679,7 +702,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
                         </View>
                         <TouchableOpacity
                           activeOpacity={0.92}
-                          onLongPress={() => setActiveMsgMenu(item)}
+                          onLongPress={(e) => openMsgMenu(item, e)}
                           style={[
                             styles.peerBubble,
                             { backgroundColor: theme.cardBg, borderColor: theme.divider },
@@ -804,6 +827,22 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
           </View>
         ) : (
           <View style={styles.inputRow}>
+            <TouchableOpacity
+              onPress={() => setShowChillAttach(true)}
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: theme.bg,
+                borderWidth: 1,
+                borderColor: theme.divider,
+              }}
+              activeOpacity={0.8}
+            >
+              <Sparkles size={17} color={theme.accent} />
+            </TouchableOpacity>
             <View
               style={[
                 styles.composerPill,
@@ -866,7 +905,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
         )}
       </View>
 
-      {/* ── WHATSAPP-STYLE MESSAGE ACTION MENU ───────────────── */}
+      {/* ── WHATSAPP-STYLE ANCHORED MESSAGE ACTION MENU ──────── */}
       <Modal
         visible={!!activeMsgMenu}
         transparent
@@ -874,80 +913,185 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
         onRequestClose={() => setActiveMsgMenu(null)}
       >
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[
+            styles.modalOverlay,
+            activeMsgAnchor
+              ? { justifyContent: 'flex-start', alignItems: 'flex-start' }
+              : null,
+          ]}
           activeOpacity={1}
           onPress={() => setActiveMsgMenu(null)}
         >
-          <View style={[styles.msgMenuCard, { backgroundColor: theme.cardBg, borderColor: theme.divider }]}>
-            {!!activeMsgMenu?.text && (
-              <Text style={[styles.msgMenuPreview, { color: theme.textMuted }]} numberOfLines={2}>
-                "{activeMsgMenu.text}"
-              </Text>
-            )}
-            <TouchableOpacity
-              style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
-              onPress={() => {
-                const msg = activeMsgMenu;
-                setActiveMsgMenu(null);
-                if (msg) setReplyingTo(msg);
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.msgMenuText, { color: theme.textPrimary }]}>Reply</Text>
-            </TouchableOpacity>
+          {(() => {
+            const win = Dimensions.get('window');
+            const menuWidth = 240;
+            const estHeight = 220;
+            const anchoredStyle = activeMsgAnchor
+              ? {
+                  position: 'absolute',
+                  top: Math.min(Math.max(60, activeMsgAnchor.y + 10), win.height - estHeight - 24),
+                  left: Math.min(Math.max(16, activeMsgAnchor.x - menuWidth / 2), win.width - menuWidth - 16),
+                  width: menuWidth,
+                }
+              : null;
+            return (
+              <View style={[styles.msgMenuCard, anchoredStyle, { backgroundColor: theme.cardBg, borderColor: theme.divider }]}>
+                {!!activeMsgMenu?.text && (
+                  <Text style={[styles.msgMenuPreview, { color: theme.textMuted }]} numberOfLines={2}>
+                    "{activeMsgMenu.text}"
+                  </Text>
+                )}
+                <TouchableOpacity
+                  style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
+                  onPress={() => {
+                    const msg = activeMsgMenu;
+                    setActiveMsgMenu(null);
+                    if (msg) setReplyingTo(msg);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.msgMenuText, { color: theme.textPrimary }]}>↩️ Reply</Text>
+                </TouchableOpacity>
 
-            {activeMsgMenu?.isMe && !!activeMsgMenu?.text && (
-              <TouchableOpacity
-                style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
-                onPress={() => {
-                  const msg = activeMsgMenu;
-                  setActiveMsgMenu(null);
-                  if (msg) {
-                    setEditingMsgId(msg.id);
-                    setInputText(msg.text);
-                  }
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.msgMenuText, { color: theme.textPrimary }]}>Edit</Text>
-              </TouchableOpacity>
-            )}
+                {activeMsgMenu?.isMe && !!activeMsgMenu?.text && (
+                  <TouchableOpacity
+                    style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
+                    onPress={() => {
+                      const msg = activeMsgMenu;
+                      setActiveMsgMenu(null);
+                      if (msg) {
+                        setEditingMsgId(msg.id);
+                        setInputText(msg.text);
+                      }
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.msgMenuText, { color: theme.textPrimary }]}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                )}
 
-            {activeMsgMenu?.isMe ? (
-              <TouchableOpacity
-                style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
-                onPress={() => {
-                  const msg = activeMsgMenu;
-                  setActiveMsgMenu(null);
-                  if (msg) handleDeleteMessage(msg.id);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.msgMenuText, { color: '#DC2626' }]}>Let go</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
-                onPress={() => {
-                  const msg = activeMsgMenu;
-                  setActiveMsgMenu(null);
-                  if (msg) handleReportMessage(msg.id);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.msgMenuText, { color: '#DC2626' }]}>Hide & report</Text>
-              </TouchableOpacity>
-            )}
+                {activeMsgMenu?.isMe ? (
+                  <TouchableOpacity
+                    style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
+                    onPress={() => {
+                      const msg = activeMsgMenu;
+                      setActiveMsgMenu(null);
+                      if (msg) handleDeleteMessage(msg.id);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.msgMenuText, { color: '#DC2626' }]}>🗑️ Delete</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.msgMenuItem, { borderBottomColor: theme.divider }]}
+                    onPress={() => {
+                      const msg = activeMsgMenu;
+                      setActiveMsgMenu(null);
+                      if (msg) handleReportMessage(msg.id);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.msgMenuText, { color: '#DC2626' }]}>Hide & report</Text>
+                  </TouchableOpacity>
+                )}
 
-            <TouchableOpacity
-              style={[styles.msgMenuItem, { borderBottomWidth: 0 }]}
-              onPress={() => setActiveMsgMenu(null)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.msgMenuText, { color: theme.textMuted }]}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
+                <TouchableOpacity
+                  style={[styles.msgMenuItem, { borderBottomWidth: 0 }]}
+                  onPress={() => setActiveMsgMenu(null)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.msgMenuText, { color: theme.textMuted }]}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })()}
         </TouchableOpacity>
+      </Modal>
+
+      {/* ── SHARE CHILL CONTENT TO THIS CIRCLE MODAL ────────── */}
+      <Modal
+        visible={showChillAttach}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowChillAttach(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.guidelinesCard, { backgroundColor: theme.cardBg, borderColor: theme.divider, maxHeight: '80%' }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={[styles.guidelinesTitle, { color: theme.textPrimary }]}>✨ Share to {circle.title}</Text>
+              <TouchableOpacity onPress={() => setShowChillAttach(false)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 18, fontWeight: '700', color: theme.textMuted }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                { id: 'memes', label: '😂 Memes' },
+                { id: 'stories', label: '📖 Stories' },
+                { id: 'podcasts', label: '🎧 Podcasts' },
+              ].map((tab) => {
+                const active = chillAttachTab === tab.id;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    onPress={() => setChillAttachTab(tab.id)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 12,
+                      backgroundColor: active ? theme.accent : theme.bg,
+                      borderWidth: 1,
+                      borderColor: active ? theme.accent : theme.divider,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFF' : theme.textPrimary }}>
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 280 }}>
+              <View style={{ gap: 8 }}>
+                {(chillAttachTab === 'memes'
+                  ? initialMemes
+                  : chillAttachTab === 'stories'
+                    ? initialStories
+                    : GUIDED_MEDITATIONS
+                ).map((entry) => (
+                  <TouchableOpacity
+                    key={entry.id}
+                    style={{
+                      backgroundColor: theme.bg,
+                      borderColor: theme.divider,
+                      borderWidth: 1,
+                      borderRadius: 14,
+                      padding: 12,
+                    }}
+                    onPress={() => {
+                      const shareKind =
+                        chillAttachTab === 'memes'
+                          ? 'meme'
+                          : chillAttachTab === 'stories'
+                            ? 'story'
+                            : 'podcast';
+                      setInputText(formatChillShareText(shareKind, entry));
+                      setShowChillAttach(false);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.textPrimary }}>
+                      {entry.title}
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: theme.textMuted, marginTop: 2 }} numberOfLines={2}>
+                      {entry.subtext || entry.excerpt || entry.quote || entry.guide}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
 
       {/* ── CIRCLE INFO MODAL (WhatsApp-style Group Info) ─────── */}
@@ -966,7 +1110,7 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.guidelinesTitle, { color: theme.textPrimary }]}>{circle.title}</Text>
                 <Text style={{ fontSize: 12, color: theme.textMuted, fontWeight: '600' }}>
-                  Age Cohort {circle.ageGroup || '18-24'} · {Math.min(12, (circle.memberCount || 1) + (isJoined ? 1 : 0))}/12 Members
+                  Peer Circle · Active Space
                 </Text>
               </View>
             </View>
@@ -1066,527 +1210,3 @@ export const BarazaGroupChatView = ({ circle, userAgeBand, onBack }) => {
     </KeyboardAvoidingView>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-  },
-  topBarLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  backBtn: {
-    paddingVertical: 4,
-    paddingRight: 6,
-  },
-  backBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  circleIconPill: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  circleIconEmoji: {
-    fontSize: 18,
-  },
-  circleTitleBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  circleTitleText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-  },
-  circleStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  onlineDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#16A34A',
-  },
-  onlineStatusText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  safeTag: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  safeTagText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  messagesScroll: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 24,
-  },
-  bannerNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    marginBottom: 8,
-  },
-  bannerNoticeEmoji: {
-    fontSize: 20,
-  },
-  bannerNoticeText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  emptyChatCard: {
-    padding: 36,
-    borderRadius: 20,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginVertical: 24,
-  },
-  emptyChatEmoji: {
-    fontSize: 32,
-    marginBottom: 4,
-  },
-  emptyChatTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  emptyChatSubtitle: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-  promptStartersWrap: {
-    marginTop: 10,
-    alignItems: 'center',
-    gap: 8,
-    width: '100%',
-  },
-  promptStartersLabel: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  promptChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  promptChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  promptChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  peerBubbleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    maxWidth: '85%',
-  },
-  peerAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(0,0,0,0.05)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  peerAvatarEmoji: {
-    fontSize: 18,
-  },
-  peerBubbleCol: {
-    flex: 1,
-    gap: 4,
-  },
-  peerSenderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  peerSenderName: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  peerTimeText: {
-    fontSize: 10,
-  },
-  peerBubble: {
-    padding: 12,
-    borderRadius: 18,
-    borderTopLeftRadius: 4,
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  peerBubbleText: {
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-  reactionRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 2,
-  },
-  reactBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: 'rgba(0,0,0,0.02)',
-  },
-  reactBtnEmoji: {
-    fontSize: 11,
-  },
-  reactBtnCount: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  myBubbleRow: {
-    alignSelf: 'flex-end',
-    maxWidth: '85%',
-  },
-  myBubble: {
-    padding: 12,
-    borderRadius: 18,
-    borderBottomRightRadius: 4,
-    gap: 4,
-  },
-  myBubbleText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    lineHeight: 19,
-  },
-  myBubbleTime: {
-    color: 'rgba(255,255,255,0.75)',
-    fontSize: 10,
-    alignSelf: 'flex-end',
-  },
-  aliasBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-  },
-  aliasText: {
-    fontSize: 11.5,
-  },
-  inputDockWrap: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 12,
-    borderTopWidth: 1,
-    gap: 8,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(26, 16, 36, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  guidelinesCard: {
-    width: '100%',
-    maxWidth: 420,
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: 22,
-    gap: 14,
-  },
-  guidelinesTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  guidelinesBody: {
-    fontSize: 13.5,
-    lineHeight: 21,
-  },
-  guidelinesBtn: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 99,
-  },
-  guidelinesBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  dateDividerPill: {
-    alignSelf: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 99,
-    borderWidth: 1,
-    marginVertical: 4,
-  },
-  dateDividerText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  myReplyQuote: {
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderLeftWidth: 3,
-    borderLeftColor: '#FFFFFF',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    marginBottom: 4,
-  },
-  myReplySender: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '800',
-  },
-  myReplySnippet: {
-    color: 'rgba(255,255,255,0.88)',
-    fontSize: 11.5,
-  },
-  myBubbleMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 10,
-    marginTop: 2,
-  },
-  myBubbleAction: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  peerReplyQuote: {
-    borderLeftWidth: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    marginBottom: 6,
-  },
-  peerReplySender: {
-    fontSize: 10.5,
-    fontWeight: '800',
-  },
-  peerReplySnippet: {
-    fontSize: 11.5,
-  },
-  replyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderLeftWidth: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 8,
-  },
-  replyBannerSender: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  replyBannerText: {
-    fontSize: 12,
-  },
-  scrollBottomBtn: {
-    position: 'absolute',
-    right: 16,
-    bottom: 14,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-  },
-  scrollBottomArrow: {
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderTopWidth: 1,
-    gap: 10,
-  },
-  inputField: {
-    flex: 1,
-    minHeight: 42,
-    maxHeight: 100,
-    borderRadius: 20,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 13.5,
-  },
-  sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendBtnArrow: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  bubbleTopMenuRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  bubbleMenuIconBtn: {
-    padding: 2,
-    marginLeft: 'auto',
-  },
-  composerPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 44,
-    maxHeight: 110,
-    borderRadius: 22,
-    borderWidth: 1,
-    paddingLeft: 16,
-    paddingRight: 8,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  composerInput: {
-    flex: 1,
-    fontSize: 13.5,
-    paddingVertical: 4,
-    maxHeight: 90,
-  },
-  inlineDictateBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-  },
-  inlineDictateText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  inlineRecordingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FCA5A5',
-    borderWidth: 1,
-    borderRadius: 22,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  inlineRecordingLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  liveRedDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#DC2626',
-  },
-  inlineRecordingLabel: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#991B1B',
-  },
-  inlineRecordingActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  inlineCancelRecBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  inlineCancelRecText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#6B7280',
-  },
-  inlineSaveRecBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  inlineSaveRecText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  msgMenuCard: {
-    width: '100%',
-    maxWidth: 280,
-    borderRadius: 18,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  msgMenuPreview: {
-    fontSize: 12,
-    fontStyle: 'italic',
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 8,
-  },
-  msgMenuItem: {
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-  },
-  msgMenuText: {
-    fontSize: 14.5,
-    fontWeight: '700',
-  },
-});
