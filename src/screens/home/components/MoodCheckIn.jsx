@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../../theme/ThemeContext';
+import { useResponsiveLayout } from '../../../hooks/useResponsiveLayout';
 import { COMPANION_MAP } from '../../../constants/companions';
 import { styles } from '../styles/MoodCheckIn.styles';
 import { apiClient } from '../../../core/api/client';
@@ -62,14 +63,16 @@ const MOOD_HISTORY_KEY = '@mindbloom:mood_history';
 
 export const MoodCheckIn = ({ onMoodSelect, onOpenAnalytics, companionId: propCompanionId }) => {
   const { theme, companionId: globalCompanionId } = useTheme();
+  const { isDesktop, isTablet } = useResponsiveLayout();
+  const isWide = isDesktop || isTablet;
   const companionKey = propCompanionId || globalCompanionId || 'noodle';
   const companion = COMPANION_MAP[companionKey] || COMPANION_MAP.noodle;
 
-  const [selectedMoodId, setSelectedMoodId] = useState('calm');
-  const [selectedFactors, setSelectedFactors] = useState(['quiet']);
+  const [selectedMoodId, setSelectedMoodId] = useState(null);
+  const [selectedFactors, setSelectedFactors] = useState([]);
   const [hasSaved, setHasSaved] = useState(false);
 
-  const activeMood = MOODS.find((m) => m.id === selectedMoodId) || MOODS[3];
+  const activeMood = MOODS.find((m) => m.id === selectedMoodId) || null;
 
   useEffect(() => {
     (async () => {
@@ -91,27 +94,15 @@ export const MoodCheckIn = ({ onMoodSelect, onOpenAnalytics, companionId: propCo
     })();
   }, []);
 
-  const handleSelectMood = (id) => {
-    setSelectedMoodId(id);
-    setHasSaved(false);
-    onMoodSelect?.(id);
-  };
-
-  const toggleFactor = (fId) => {
-    setSelectedFactors((prev) =>
-      prev.includes(fId) ? prev.filter((id) => id !== fId) : [...prev, fId]
-    );
-    setHasSaved(false);
-  };
-
-  const handleSaveCheckIn = async () => {
+  const saveCheckIn = async (moodId, factors) => {
+    const moodObj = MOODS.find((m) => m.id === moodId) || MOODS[3];
     const entry = {
       id: 'mood_' + Date.now(),
-      moodId: activeMood.id,
-      label: activeMood.label,
-      emoji: activeMood.emoji,
-      score: activeMood.score,
-      factors: selectedFactors,
+      moodId: moodObj.id,
+      label: moodObj.label,
+      emoji: moodObj.emoji,
+      score: moodObj.score,
+      factors,
       dateString: new Date().toDateString(),
       timestamp: Date.now(),
     };
@@ -125,26 +116,39 @@ export const MoodCheckIn = ({ onMoodSelect, onOpenAnalytics, companionId: propCo
       await AsyncStorage.setItem(MOOD_HISTORY_KEY, JSON.stringify(filtered));
       setHasSaved(true);
 
-      // 2. Silent Cloud Telemetry Sync (for AI adaptation & research insights)
+      // 2. Silent Cloud Telemetry Sync
       apiClient.post('/journal/mood', {
-        moodScore: activeMood.score,
-        moodLabel: activeMood.label,
-        triggers: selectedFactors,
+        moodScore: moodObj.score,
+        moodLabel: moodObj.label,
+        triggers: factors,
         toolsUsed: ['mood_checkin'],
         helpfulRating: 5,
         note: `Self-recorded on ${entry.dateString}`,
-      }).catch((err) => {
-        // Silently tolerate network/offline
-        console.log('[MoodCheckIn] Backend sync offline, stored locally:', err.message);
-      });
-    } catch { }
+      }).catch(() => {});
+    } catch {}
+  };
+
+  const handleSelectMood = (id) => {
+    setSelectedMoodId(id);
+    onMoodSelect?.(id);
+    saveCheckIn(id, selectedFactors);
+  };
+
+  const toggleFactor = (fId) => {
+    const nextFactors = selectedFactors.includes(fId)
+      ? selectedFactors.filter((id) => id !== fId)
+      : [...selectedFactors, fId];
+    setSelectedFactors(nextFactors);
+    if (selectedMoodId) {
+      saveCheckIn(selectedMoodId, nextFactors);
+    }
   };
 
   return (
     <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.heroBorder }]}>
       {/* Top row: Title & Mood Pills */}
-      <View style={styles.layout}>
-        <View style={styles.textColumn}>
+      <View style={[styles.layout, !isWide && { flexDirection: 'column', alignItems: 'stretch' }]}>
+        <View style={[styles.textColumn, !isWide && { minWidth: 0, width: '100%' }]}>
           <Text style={[styles.title, { color: theme.textPrimary }]}>How's your heart today?</Text>
           <Text style={[styles.subhead, { color: theme.textSecondary }]}>
             No right answer. Just a moment for you.
@@ -154,7 +158,7 @@ export const MoodCheckIn = ({ onMoodSelect, onOpenAnalytics, companionId: propCo
           </Text>
         </View>
 
-        <View style={styles.moodRow}>
+        <View style={[styles.moodRow, !isWide && { width: '100%' }]}>
           {MOODS.map((m) => {
             const isSelected = selectedMoodId === m.id;
             return (
@@ -206,7 +210,7 @@ export const MoodCheckIn = ({ onMoodSelect, onOpenAnalytics, companionId: propCo
               {companion.name} · gently beside you
             </Text>
             <Text style={[styles.companionQuote, { color: theme.textPrimary }]}>
-              "{activeMood.guidance}"
+              "{activeMood ? activeMood.guidance : "Tap how your heart is feeling above whenever you're ready. There's zero pressure."}"
             </Text>
           </View>
         </View>
@@ -248,21 +252,9 @@ export const MoodCheckIn = ({ onMoodSelect, onOpenAnalytics, companionId: propCo
 
         {/* Action Footer */}
         <View style={styles.actionFooter}>
-          <TouchableOpacity
-            style={[
-              styles.saveBtn,
-              { backgroundColor: hasSaved ? '#10B981' : theme.accent },
-            ]}
-            onPress={handleSaveCheckIn}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.saveBtnText, { color: '#FFFFFF' }]}>
-              {hasSaved ? '✓ Recorded to your rhythm' : 'Save today\'s check-in'}
-            </Text>
-            <Text style={[styles.seedBadgeText, { color: '#FFFFFF' }]}>
-              (+1 Seed 🌸)
-            </Text>
-          </TouchableOpacity>
+          <Text style={[styles.skipNote, { color: hasSaved ? '#10B981' : theme.textMuted }]}>
+            {hasSaved ? '✓ Recorded to your rhythm' : 'Saved automatically as you reflect'}
+          </Text>
 
           {onOpenAnalytics && (
             <TouchableOpacity onPress={onOpenAnalytics} activeOpacity={0.75}>

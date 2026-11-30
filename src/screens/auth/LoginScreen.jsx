@@ -17,11 +17,12 @@ import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 import { AuthService } from '../../core/api/authService';
 import { onboardingStorage } from '../../services/onboardingStorage';
 import { useI18n } from '../../services/i18n';
+import { showAlert } from '../../utils/alert';
 
 export const LoginScreen = ({ navigation }) => {
   const { isTablet, isDesktop } = useResponsiveLayout();
   const isWide = isDesktop || isTablet;
-  const { language, setLanguage, countryData, t } = useI18n();
+  const { language, availableLanguages, cycleLanguage, countryData, t } = useI18n();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -51,11 +52,7 @@ export const LoginScreen = ({ navigation }) => {
   }, []);
 
   const handleUrgentSupport = () => {
-    Alert.alert(
-      t('need_support'),
-      t('urgent_support_alert'),
-      [{ text: t('understood'), style: 'default' }]
-    );
+    showAlert(t('need_support'), t('urgent_support_alert'));
   };
 
   const validateLogin = (idVal, passVal) => {
@@ -64,14 +61,14 @@ export const LoginScreen = ({ navigation }) => {
     const p = passVal !== undefined ? passVal : password;
 
     if (!id) {
-      errs.identifier = 'Please enter your email, phone or nickname.';
+      errs.identifier = 'Please enter your email or phone number.';
     } else if (id.includes('@')) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(id)) {
         errs.identifier = 'Please enter a valid email address.';
       }
-    } else if (id.length < 2) {
-      errs.identifier = 'Nickname or username must be at least 2 characters.';
+    } else if (id.replace(/\D/g, '').length < 9) {
+      errs.identifier = 'Please enter a valid phone number.';
     }
 
     if (!p) {
@@ -81,6 +78,12 @@ export const LoginScreen = ({ navigation }) => {
     }
 
     return errs;
+  };
+
+  const navigateAfterLogin = async () => {
+    if (!navigation) return;
+    await onboardingStorage.setOnboardingCompleted(true);
+    navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
   };
 
   const handleLogin = async () => {
@@ -93,35 +96,22 @@ export const LoginScreen = ({ navigation }) => {
     setLoading(true);
     try {
       const session = await AuthService.login({ identifier: identifier.trim(), password });
+      const prefUpdates = {};
       if (session?.user?.nickname) {
-        await onboardingStorage.savePreferences({ nickname: session.user.nickname });
+        prefUpdates.nickname = session.user.nickname;
       } else if (!identifier.includes('@')) {
-        await onboardingStorage.savePreferences({ nickname: identifier.trim() });
+        prefUpdates.nickname = identifier.trim();
       }
-      // Success — go home
-      if (navigation) {
-        if (typeof navigation.replace === 'function') {
-          navigation.replace('Home');
-        } else {
-          navigation.navigate('Home');
-        }
+      if (session?.user?.ageBand) {
+        prefUpdates.ageBand = session.user.ageBand;
       }
+      if (Object.keys(prefUpdates).length > 0) {
+        await onboardingStorage.savePreferences(prefUpdates);
+      }
+      await navigateAfterLogin();
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'Sign-in failed. Please try again.';
-      // Friendly error messages with seamless offline entry
-      if (msg.toLowerCase().includes('network') || msg.toLowerCase().includes('econnrefused') || msg.toLowerCase().includes('timeout') || msg.toLowerCase().includes('err_connection')) {
-        // Safe offline entry: ensure user isn't locked out of their personal sanctuary
-        const nick = identifier.includes('@') ? identifier.split('@')[0] : identifier.trim();
-        await onboardingStorage.savePreferences({ nickname: nick });
-        if (navigation) {
-          if (typeof navigation.replace === 'function') {
-            navigation.replace('Home');
-          } else {
-            navigation.navigate('Home');
-          }
-        }
-        return;
-      } else if (msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('incorrect') || msg.toLowerCase().includes('not found')) {
+      const msg = err?.response?.data?.message || err?.message || 'We couldn’t quite get you in. Check your details and try again.';
+      if (msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('incorrect') || msg.toLowerCase().includes('not found')) {
         setErrors({ general: 'Hmm, those details don\'t match. Double-check and try again.' });
       } else {
         setErrors({ general: msg });
@@ -132,7 +122,9 @@ export const LoginScreen = ({ navigation }) => {
   };
 
   const handleForgotPassword = () => {
-    Alert.alert('Reset Password', 'A recovery link will be sent to your registered contact.');
+    if (navigation) {
+      navigation.navigate('ForgotPassword');
+    }
   };
 
   const goToSignup = () => {
@@ -154,22 +146,6 @@ export const LoginScreen = ({ navigation }) => {
           <View style={s.topHeader}>
             <Text style={s.brandTitle}>mindbloom</Text>
             <View style={s.headerRightLinks}>
-              <TouchableOpacity
-                onPress={() => {
-                  const nextLang = language === 'en' ? 'sw' : language === 'sw' ? 'sheng' : 'en';
-                  setLanguage(nextLang);
-                }}
-                style={s.langBtn}
-                activeOpacity={0.7}
-              >
-                <Text style={s.langText}>
-                  <Text style={language === 'en' ? s.langActive : s.langInactive}>EN</Text>
-                  {' | '}
-                  <Text style={language === 'sw' ? s.langActive : s.langInactive}>SW</Text>
-                  {' | '}
-                  <Text style={language === 'sheng' ? s.langActive : s.langInactive}>SH</Text>
-                </Text>
-              </TouchableOpacity>
               <TouchableOpacity onPress={handleUrgentSupport} activeOpacity={0.7}>
                 <Text style={s.urgentLink}>{t('need_support')}</Text>
               </TouchableOpacity>
@@ -242,7 +218,7 @@ export const LoginScreen = ({ navigation }) => {
               <View style={s.fieldsBlock}>
 
                 <View style={s.fieldGroup}>
-                  <Text style={s.fieldLabel}>{t('email_or_nickname')}</Text>
+                  <Text style={s.fieldLabel}>Email or phone number</Text>
                   <TextInput
                     underlineColorAndroid="transparent"
                     style={[s.textInput, (submitted && errors.identifier) && s.inputError]}
@@ -253,7 +229,7 @@ export const LoginScreen = ({ navigation }) => {
                         setErrors(validateLogin(text, undefined));
                       }
                     }}
-                    placeholder="wanjiku@email.com or nickname"
+                    placeholder="wanjiku@email.com or +254 7xx xxx xxx"
                     placeholderTextColor="#76648E"
                     autoCapitalize="none"
                     autoCorrect={false}

@@ -1,19 +1,31 @@
 // src/features/community/baraza/CommunityGreeting.jsx
 // src/features/community/baraza/CommunityGreeting.jsx
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, Animated, Platform } from 'react-native';
+import { styles } from './styles/CommunityGreeting.styles';
 import { useTheme } from '../../../theme/ThemeContext';
 import { AnimatedCompanion } from '../../../components/companion/AnimatedCompanion';
 
-export const CommunityGreeting = ({ companionId = 'noodle', message, onAnother }) => {
+export const CommunityGreeting = ({
+  companionId = 'noodle',
+  message,
+  onAnother,
+}) => {
   const { theme } = useTheme();
   const [happy, setHappy] = useState(false);
   const timer = useRef(null);
+  const textFade = useRef(new Animated.Value(1)).current;
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const handleRefresh = () => {
+    textFade.setValue(0.2);
     onAnother?.();
+    Animated.timing(textFade, {
+      toValue: 1,
+      duration: 240,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
     setHappy(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setHappy(false), 1800);
@@ -38,9 +50,12 @@ export const CommunityGreeting = ({ companionId = 'noodle', message, onAnother }
           </Text>
         </View>
 
-        <Text style={[styles.title, { color: theme.textPrimary }]} numberOfLines={3}>
+        <Animated.Text
+          style={[styles.title, { color: theme.textPrimary, opacity: textFade }]}
+          numberOfLines={3}
+        >
           {message || 'You don’t have to carry everything alone today.'}
-        </Text>
+        </Animated.Text>
 
         <TouchableOpacity
           accessibilityRole="button"
@@ -68,52 +83,3 @@ export const CommunityGreeting = ({ companionId = 'noodle', message, onAnother }
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  card: {
-    flex: 1,
-    borderRadius: 22,
-    padding: 20,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    minHeight: 176,
-  },
-  content: {
-    flex: 1,
-    gap: 10,
-    alignItems: 'flex-start',
-  },
-  tagPill: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  tagText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '800',
-    lineHeight: 22,
-  },
-  actionBtn: {
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    marginTop: 2,
-  },
-  actionBtnText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-  mascotWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

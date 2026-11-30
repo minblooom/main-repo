@@ -7,10 +7,12 @@ import {
   Text,
   Modal,
   Alert,
+  Platform,
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
 import { styles } from '../styles/JournalEntryModal.styles';
+import { VoiceNotePlayer } from '../../../components/voice/VoiceNotePlayer';
 
 export const JournalEntryModal = ({
   visible,
@@ -23,7 +25,7 @@ export const JournalEntryModal = ({
 
   const handleDelete = () => {
     if (Platform.OS === 'web') {
-      if (window.confirm(`Are you sure you want to delete "${entry.title || 'this reflection'}"? This cannot be undone.`)) {
+      if (window.confirm(`Ready to let go of "${entry.title || 'this reflection'}"? Once released, it won't come back.`)) {
         onDeleteEntry?.(entry.id);
         onClose();
       }
@@ -31,12 +33,12 @@ export const JournalEntryModal = ({
     }
 
     Alert.alert(
-      'Delete Moment',
-      `Are you sure you want to delete "${entry.title || 'this reflection'}"? This cannot be undone.`,
+      'Let Go of This Moment',
+      `Ready to let go of "${entry.title || 'this reflection'}"? Once released, it won't come back.`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Keep entry', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'Let go',
           style: 'destructive',
           onPress: () => {
             onDeleteEntry?.(entry.id);
@@ -84,7 +86,12 @@ export const JournalEntryModal = ({
 
           {/* Body Content */}
           <ScrollView style={styles.bodyScroll} showsVerticalScrollIndicator={false}>
-            <Text style={styles.bodyText}>{entry.body}</Text>
+            {entry.voiceNote && (
+              <View style={{ marginBottom: 14 }}>
+                <VoiceNotePlayer voiceNote={entry.voiceNote} />
+              </View>
+            )}
+            {!!entry.body && <Text style={styles.bodyText}>{entry.body}</Text>}
           </ScrollView>
 
           {/* Modal Footer Actions */}
