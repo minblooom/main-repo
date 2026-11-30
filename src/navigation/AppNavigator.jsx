@@ -10,6 +10,8 @@ import { SplashScreen }          from '../screens/auth/SplashScreen';
 import { WelcomeScreen }         from '../screens/auth/WelcomeScreen';
 import { SignupScreen }          from '../screens/auth/SignupScreen';
 import { LoginScreen }           from '../screens/auth/LoginScreen';
+import { VerifyOtpScreen }       from '../screens/auth/VerifyOtpScreen';
+import { ForgotPasswordScreen }  from '../screens/auth/ForgotPasswordScreen';
 
 // Onboarding (steps 1–7)
 import { GentleHelloScreen }     from '../screens/onboarding/GentleHelloScreen';
@@ -27,9 +29,12 @@ import { JournalScreen }         from '../screens/journal/JournalScreen';
 import { ProfileScreen }         from '../screens/profile/ProfileScreen';
 import { ArcadeScreen }          from '../screens/arcade/ArcadeScreen';
 import { CommunityScreen }       from '../screens/community/CommunityScreen';
+import { SmallWinsScreen }       from '../screens/community/SmallWinsScreen';
+import { VentScreen }            from '../screens/community/VentScreen';
 import { LegalScreen }           from '../screens/legal/LegalScreen';
-import { ChillScreen }         from '../screens/chill-space/ChillScreen';
-import { StoryDetailScreen }   from '../screens/chill-space/StoryDetailScreen';
+import { ChillScreen }           from '../screens/chill-space/ChillScreen';
+import { StoryDetailScreen }     from '../screens/chill-space/StoryDetailScreen';
+import { AuroraScreen }          from '../screens/ai/AuroraScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -48,6 +53,8 @@ export const AppNavigator = () => {
         <Stack.Screen name="Welcome"         component={WelcomeScreen} />
         <Stack.Screen name="Signup"          component={SignupScreen} />
         <Stack.Screen name="Login"           component={LoginScreen} />
+        <Stack.Screen name="VerifyOtp"       component={VerifyOtpScreen} />
+        <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} />
         <Stack.Screen name="Legal"           component={LegalScreen} />
 
         {/* -- Onboarding ------------------------------ */}
@@ -66,8 +73,11 @@ export const AppNavigator = () => {
         <Stack.Screen name="Profile"         component={ProfileScreen} />
         <Stack.Screen name="Arcade"          component={ArcadeScreen} />
         <Stack.Screen name="Community"       component={CommunityScreen} />
+        <Stack.Screen name="SmallWins"       component={SmallWinsScreen} />
+        <Stack.Screen name="Vent"            component={VentScreen} />
         <Stack.Screen name="Chill"           component={ChillScreen} />
         <Stack.Screen name="StoryDetail"     component={StoryDetailScreen} />
+        <Stack.Screen name="Aurora"          component={AuroraScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -11,6 +11,10 @@ import {
   SafeAreaView,
   StatusBar,
   Alert,
+  Image,
+  TouchableOpacity,
+  Linking,
+  Platform,
 } from 'react-native';
 import { useTheme } from '../../theme/ThemeContext';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
@@ -30,7 +34,7 @@ import { RecentlyPlayedSection } from './components/RecentlyPlayedSection';
 import { FavouritesSection } from './components/FavouritesSection';
 
 // Game Engine & Modals
-import { GAMES_CATALOG, getCatalogForUser } from './engine/gameRegistry';
+import { UNIVERSAL_ARCADE_GAMES } from './engine/gameRegistry';
 import { getGameOfTheDay } from './engine/dailyRotationService';
 import { gameSessionManager } from './engine/gameSessionManager';
 import { GamePreviewModal } from './components/modals/GamePreviewModal';
@@ -72,6 +76,7 @@ export const ArcadeContent = ({
   const [displayName, setDisplayName] = useState(userName || 'friend');
   const [userFocusAreas, setUserFocusAreas] = useState([]);
   const [userInterests, setUserInterests] = useState([]);
+  const [publicWebGames, setPublicWebGames] = useState([]);
 
   // Load user data, recents, and favourites on mount
   useEffect(() => {
@@ -85,44 +90,50 @@ export const ArcadeContent = ({
         if (name) {
           setDisplayName(name);
         }
-        if (savedPrefs?.focusAreas && savedPrefs.focusAreas.length > 0) {
+        if (Array.isArray(savedPrefs?.focusAreas)) {
           setUserFocusAreas(savedPrefs.focusAreas);
-        } else if (storedUser?.primaryStruggles && storedUser.primaryStruggles.length > 0) {
+        } else if (Array.isArray(storedUser?.primaryStruggles)) {
           setUserFocusAreas(storedUser.primaryStruggles);
         }
 
-        if (savedPrefs?.interests && savedPrefs.interests.length > 0) {
+        if (Array.isArray(savedPrefs?.interests)) {
           setUserInterests(savedPrefs.interests);
-        } else if (storedUser?.interests && storedUser.interests.length > 0) {
+        } else if (Array.isArray(storedUser?.interests)) {
           setUserInterests(storedUser.interests);
         }
 
         // Check backend database for cloud-synced struggles, interests, and tailored catalog
         try {
           const backendCatalog = await ArcadeSyncService.getCatalog();
-          if (backendCatalog?.primaryStruggles && backendCatalog.primaryStruggles.length > 0) {
+          if (!Array.isArray(savedPrefs?.focusAreas) && Array.isArray(backendCatalog?.primaryStruggles)) {
             setUserFocusAreas(backendCatalog.primaryStruggles);
           }
-          if (backendCatalog?.interests && backendCatalog.interests.length > 0) {
+          if (!Array.isArray(savedPrefs?.interests) && Array.isArray(backendCatalog?.interests)) {
             setUserInterests(backendCatalog.interests);
           }
         } catch { }
+        const universalIds = new Set(UNIVERSAL_ARCADE_GAMES.map((g) => g.id));
         const recents = await gameSessionManager.getRecentlyPlayed();
-        setRecentlyPlayed(recents);
+        setRecentlyPlayed(recents.filter((g) => universalIds.has(g.id)));
 
         const favs = await gameSessionManager.getFavourites();
-        setFavourites(favs);
+        setFavourites(favs.filter((g) => universalIds.has(g.id)));
 
-        // Fetch optional external public mindfulness games in background
+        // Fetch optional external public mindfulness & backend-proxied browser games in background
         ArcadeApiService.fetchExternalMindfulnessGames().catch(() => {});
+        ArcadeApiService.fetchPublicWebGames()
+          .then((list) => {
+            if (Array.isArray(list) && list.length > 0) {
+              setPublicWebGames(list);
+            }
+          })
+          .catch(() => {});
       } catch { }
     })();
   }, [userName]);
 
-  // Filtered games list tailored specifically for this user
-  const userCatalog = useMemo(() => {
-    return getCatalogForUser(userFocusAreas, userInterests);
-  }, [userFocusAreas, userInterests]);
+  // Only surface the 6 universal games in Blooms Arcade for now
+  const userCatalog = UNIVERSAL_ARCADE_GAMES;
 
   const filteredGames = useMemo(() => {
     return userCatalog.filter((g) => {
@@ -154,9 +165,10 @@ export const ArcadeContent = ({
 
   const handleToggleFavourite = async (gameId) => {
     soundService.playClick();
-    const isNowFav = await gameSessionManager.toggleFavourite(gameId);
+    await gameSessionManager.toggleFavourite(gameId);
     const updatedFavs = await gameSessionManager.getFavourites();
-    setFavourites(updatedFavs);
+    const universalIds = new Set(UNIVERSAL_ARCADE_GAMES.map((g) => g.id));
+    setFavourites(updatedFavs.filter((g) => universalIds.has(g.id)));
   };
 
   const handlePlayGame = (game, options = {}) => {
@@ -198,7 +210,8 @@ export const ArcadeContent = ({
             setResumeMode(false);
             // Refresh recents
             const updatedRecents = await gameSessionManager.getRecentlyPlayed();
-            setRecentlyPlayed(updatedRecents);
+            const universalIds = new Set(UNIVERSAL_ARCADE_GAMES.map((g) => g.id));
+            setRecentlyPlayed(updatedRecents.filter((g) => universalIds.has(g.id)));
           }}
         />
       </View>
@@ -247,32 +260,6 @@ export const ArcadeContent = ({
           onPlayToday={() => handlePlayGame(dailyGame)}
         />
 
-        {/* Curated for Your Heart: Issue-based Therapeutic Recommendations */}
-        {userFocusAreas.length > 0 && (
-          <View style={styles.focusCurationSection}>
-            <View style={styles.focusCurationHeader}>
-              <Text style={styles.focusCurationEmoji}>🌿</Text>
-              <View>
-                <Text style={[styles.focusCurationTitle, { color: theme.textPrimary }]}>
-                  Crafted for What's on Your Heart
-                </Text>
-                <Text style={[styles.focusCurationSub, { color: theme.textMuted }]}>
-                  Evidence-based tools selected for {userFocusAreas.slice(0, 2).map((a) => a.replace('_', ' ')).join(' & ')}
-                </Text>
-              </View>
-            </View>
-            <MadeForYourMomentSection
-              games={GAMES_CATALOG.filter((g) =>
-                g.issues?.some((i) => userFocusAreas.includes(i))
-              ).slice(0, 3)}
-              favourites={favourites}
-              isWide={isWide}
-              onPlayGame={handlePlayGame}
-              onToggleFavourite={handleToggleFavourite}
-            />
-          </View>
-        )}
-
         {/* "Find your kind of play" Search & Filters */}
         <PlayFilterSection
           searchQuery={searchQuery}
@@ -317,6 +304,62 @@ export const ArcadeContent = ({
           onToggleFavourite={handleToggleFavourite}
         />
 
+        {/* Optional Backend-Proxied "More Free Web Games" Shelf (shown when online) */}
+        {publicWebGames.length > 0 && (
+          <View style={{ marginTop: 12, marginBottom: 16 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: theme.textPrimary, marginBottom: 4 }}>
+              More Free Web Games 🌐
+            </Text>
+            <Text style={{ fontSize: 12, color: theme.textMuted, marginBottom: 12 }}>
+              External browser games via safe MindBloom proxy (opens in new tab)
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              {publicWebGames.map((wg) => (
+                <TouchableOpacity
+                  key={wg.id}
+                  style={{
+                    width: 210,
+                    borderRadius: 18,
+                    backgroundColor: theme.cardBg,
+                    borderWidth: 1,
+                    borderColor: theme.heroBorder,
+                    overflow: 'hidden',
+                  }}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    if (typeof wg.gameUrl === 'string' && /^https:\/\//i.test(wg.gameUrl)) {
+                      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                        window.open(wg.gameUrl, '_blank', 'noopener,noreferrer');
+                      } else {
+                        Linking.openURL(wg.gameUrl).catch(() => {});
+                      }
+                    }
+                  }}
+                >
+                  {wg.thumbnail ? (
+                    <Image
+                      source={{ uri: wg.thumbnail }}
+                      style={{ width: '100%', height: 112 }}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                  <View style={{ padding: 10, gap: 4 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: theme.accent }}>
+                      {(wg.genre || 'WEB').toUpperCase()}
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: theme.textPrimary }} numberOfLines={1}>
+                      {wg.title}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: theme.textMuted }} numberOfLines={2}>
+                      {wg.description}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
         {/* Game Launch Preview Modal */}
         <GamePreviewModal
           visible={!!previewGame}
@@ -354,8 +397,8 @@ export const ArcadeScreen = ({ navigation, route }) => {
       navigation?.navigate?.('Community');
     } else if (routeId === 'arcade' || routeId === 'acacia') {
       // Already on arcade
-    } else if (routeId === 'soundscapes') {
-      Alert.alert('Chill & Soundscapes', 'Immersive calming audio: Savanna twilight breeze, gentle mountain rain, and soothing guitar chords to help you unwind.');
+    } else if (routeId === 'soundscapes' || routeId === 'chill') {
+      navigation?.navigate?.('Chill');
     } else {
       Alert.alert('MindBloom', `Navigating to ${routeId}...`);
     }

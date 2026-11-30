@@ -29,6 +29,7 @@ import { MomentsSection } from './components/MomentsSection';
 import { JournalContent } from '../journal/JournalScreen';
 import { ProfileContent } from '../profile/ProfileScreen';
 import { ArcadeContent } from '../arcade/ArcadeScreen';
+import { AuroraContent } from '../ai/AuroraScreen';
 import { MoodAnalyticsModal } from '../profile/components/modals/MoodAnalyticsModal';
 import { styles } from './styles/HomeScreen.styles';
 
@@ -58,11 +59,17 @@ export const HomeScreen = ({ navigation, route }) => {
           if (saved.companion && !route?.params?.companion) {
             setCompanionId(saved.companion);
           }
-          if (saved.focusAreas && saved.focusAreas.length > 0 && !route?.params?.focusAreas) {
+        }
+        if (!route?.params?.focusAreas) {
+          if (Array.isArray(saved?.focusAreas)) {
             setUserFocusAreas(saved.focusAreas);
+          } else if (Array.isArray(storedUser?.primaryStruggles)) {
+            setUserFocusAreas(storedUser.primaryStruggles);
           }
         }
-      } catch { }
+      } catch (error) {
+        console.warn('Failed loading saved home preferences:', error);
+      }
     })();
   }, [route?.params]);
 
@@ -75,10 +82,10 @@ export const HomeScreen = ({ navigation, route }) => {
       Alert.alert('Tulia Breath', 'A 2-minute reset. Inhale gently, exhale slowly.');
     } else if (routeId === 'arcade' || routeId === 'acacia') {
       setActiveTab('arcade');
-    } else if (routeId === 'soundscapes') {
+    } else if (routeId === 'soundscapes' || routeId === 'chill') {
       setActiveTab('soundscapes');
     } else if (routeId === 'aurora') {
-      Alert.alert('Aurora AI Companion', 'Aurora and your companion are ready to listen. Start anywhere.');
+      setActiveTab('aurora');
     } else if (routeId === 'baraza' || routeId === 'community') {
       navigation.navigate('Community');
     } else if (routeId === 'sanctuary') {
@@ -107,6 +114,14 @@ export const HomeScreen = ({ navigation, route }) => {
               onNavigateHome={() => setActiveTab('home')}
               isWide={isWide}
             />
+          ) : activeTab === 'aurora' ? (
+            <AuroraContent
+              companionId={companionId}
+              userName={userName}
+              onNavigateHome={() => setActiveTab('home')}
+              onNavigateSoundscapes={() => setActiveTab('soundscapes')}
+              isWide={isWide}
+            />
           ) : (
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -124,15 +139,20 @@ export const HomeScreen = ({ navigation, route }) => {
                   onNavigateSanctuary={() => handleNavigate('sanctuary')}
                   isWide={isWide}
                 />
-             ) : activeTab === 'soundscapes' ? (
-                <ChillContent />
+              ) : activeTab === 'soundscapes' ? (
+                <ChillContent onNavigateHome={() => setActiveTab('home')} />
               ) : activeTab === 'sanctuary' ? (
                 <ProfileContent
                   companionId={companionId}
                   userFocusAreas={userFocusAreas}
+                  onProfileUpdated={(updatedProfile) => {
+                    setUserFocusAreas(updatedProfile.focusAreas);
+                    setUserName(updatedProfile.nickname || '');
+                  }}
                   onNavigateHome={() => setActiveTab('home')}
+                  onNavigateChill={() => setActiveTab('soundscapes')}
                   onNavigateJournal={() => setActiveTab('journal')}
-                  onSignOut={() => navigation.reset({ index: 0, routes: [{ name: 'Splash' }] })}
+                  onSignOut={() => navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] })}
                   isWide={isWide}
                 />
               ) : (
@@ -149,12 +169,13 @@ export const HomeScreen = ({ navigation, route }) => {
                   {/* Gentle Mood Check-in */}
                   <MoodCheckIn onOpenAnalytics={() => setMoodAnalyticsVisible(true)} />
 
-                  {/* Hero Twin Banners: Aurora & Animated Companion Mascot + Tulia Breath */}
+                  {/* Hero Twin Banners: Aurora & Animated Companion Mascot + Podcast of the Day */}
                   <HeroBanners
                     isWide={isWide}
                     companionId={companionId}
+                    userFocusAreas={userFocusAreas}
                     onAuroraPress={() => handleNavigate('aurora')}
-                    onBreathPress={() => handleNavigate('breath')}
+                    onPodcastPress={() => handleNavigate('soundscapes')}
                   />
 
                   {/* "A Moment for You" 3 Activities */}
